@@ -1,1 +1,43 @@
 # Deskwing
+
+Utiliser un iPad comme deuxième écran tactile d'un PC Windows, avec un simple câble USB.
+
+> Projet en cours de développement.
+
+## Principe
+
+```text
+        PC Windows (Rust)                               iPad (Swift)
+ capture d'écran → encodage H.264  ── câble USB ──►  décodage → affichage
+      tactile Windows              ◄── câble USB ──  touchers
+```
+
+- **Une app de chaque côté.** iPadOS ne sait pas recevoir l'écran d'un PC Windows sans application.
+- **Pas de réseau.** Tout passe par le câble, grâce au service USB d'Apple pour Windows.
+- **Écran étendu.** Un pilote d'écran virtuel fait croire à Windows qu'un deuxième moniteur est branché. Les réglages d'affichage de Windows permettent alors de l'étendre, de le dupliquer et de le placer où on veut.
+
+Le format des échanges est décrit dans [docs/protocol.md](docs/protocol.md).
+
+## Organisation
+
+| Dossier | Contenu |
+| --- | --- |
+| `crates/deskwing-protocol` | Messages échangés entre le PC et l'iPad |
+
+## Développement
+
+Il faut [Rust](https://rustup.rs) et les Build Tools de Visual Studio.
+
+```powershell
+cargo test
+```
+
+### Conventions
+
+- Une branche par fonctionnalité, fusionnée dans `main` par pull request.
+- Branches : `feat/…`, `fix/…`, `docs/…`, `ci/…`, `refactor/…`
+- Commits : [Conventional Commits](https://www.conventionalcommits.org/fr/), par exemple `feat(host): add touch injection`.
+
+## Licence
+
+[MIT](LICENSE)
