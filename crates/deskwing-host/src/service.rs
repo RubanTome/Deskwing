@@ -7,34 +7,15 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{bail, Context};
+use anyhow::Context;
 use deskwing_protocol::DEVICE_PORT;
 
 use crate::monitor::{self, Monitor};
-use crate::{session, usbmux};
+use crate::session::{self, Report};
+use crate::usbmux;
 
 const RETRY_DELAY: Duration = Duration::from_secs(1);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-
-pub struct Settings {
-    pub fps: u32,
-    /// In bits per second.
-    pub bitrate: u32,
-    pub stats: bool,
-    /// Address to use instead of the USB cable, for development.
-    pub connect: Option<SocketAddr>,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            fps: 60,
-            bitrate: 30_000_000,
-            stats: false,
-            connect: None,
-        }
-    }
-}
 
 /// Which monitor to show on the iPad.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,41 +28,74 @@ pub enum Selection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settings {
+    pub selection: Selection,
+    pub fps: u32,
+    /// In bits per second.
+    pub bitrate: u32,
+    pub paused: bool,
+    /// Address to use instead of the USB cable, for development.
+    pub connect: Option<SocketAddr>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            selection: Selection::Auto,
+            fps: 60,
+            bitrate: 30_000_000,
+            paused: false,
+            connect: None,
+        }
+    }
+}
+
+/// Why nothing is being streamed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause {
+    /// Apple's USB service has to be installed first.
+    ServiceMissing,
+    NoDevice,
+    /// The iPad is there, but the app is not open on it.
+    AppClosed,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Status {
-    Waiting {
-        reason: String,
-        /// Apple's USB service has to be installed first.
-        service_missing: bool,
-    },
-    Streaming(String),
+    Waiting { reason: String, cause: Cause },
+    Paused,
+    Session(Report),
 }
 
 pub struct Service {
-    settings: Settings,
-    selection: Mutex<Selection>,
+    settings: Mutex<Settings>,
     cancel: AtomicBool,
 }
 
 impl Service {
-    pub fn new(settings: Settings, selection: Selection) -> Self {
+    pub fn new(settings: Settings) -> Self {
         Self {
-            settings,
-            selection: Mutex::new(selection),
+            settings: Mutex::new(settings),
             cancel: AtomicBool::new(false),
         }
     }
 
-    pub fn selection(&self) -> Selection {
-        self.selection.lock().unwrap().clone()
+    pub fn settings(&self) -> Settings {
+        self.settings.lock().unwrap().clone()
     }
 
-    /// Switches to another monitor, restarting the current session.
-    pub fn select(&self, selection: Selection) {
-        *self.selection.lock().unwrap() = selection;
-        self.cancel.store(true, Ordering::Relaxed);
+    /// Changes the settings, restarting the current session if needed.
+    pub fn configure(&self, change: impl FnOnce(&mut Settings)) {
+        let mut settings = self.settings.lock().unwrap();
+        let before = settings.clone();
+        change(&mut settings);
+        if *settings != before {
+            self.cancel.store(true, Ordering::Relaxed);
+        }
     }
 
-    /// Runs forever. `on_status` is only called when the status changes.
+    /// Runs forever. `on_status` is only called when something changes.
     pub fn run(&self, on_status: impl Fn(Status)) -> ! {
         let last = Mutex::new(None);
         let report = |status: Status| {
@@ -92,54 +106,64 @@ impl Service {
             }
         };
         loop {
-            let Err(error) = self.run_session(|stream| report(Status::Streaming(stream)));
-            report(Status::Waiting {
-                reason: format!("{error:#}"),
-                service_missing: matches!(
-                    error.downcast_ref(),
-                    Some(usbmux::Error::ServiceUnavailable)
-                ),
-            });
+            // A change made before this point is about to be taken into account.
+            self.cancel.store(false, Ordering::Relaxed);
+            let settings = self.settings();
+            if settings.paused {
+                report(Status::Paused);
+            } else {
+                let Err(error) = self.run_session(&settings, |r| report(Status::Session(r)));
+                if self.cancel.load(Ordering::Relaxed) {
+                    continue;
+                }
+                report(Status::Waiting {
+                    reason: format!("{error:#}"),
+                    cause: match error.downcast_ref() {
+                        Some(usbmux::Error::ServiceUnavailable) => Cause::ServiceMissing,
+                        Some(usbmux::Error::NoDevice) => Cause::NoDevice,
+                        Some(usbmux::Error::AppNotRunning) => Cause::AppClosed,
+                        _ => Cause::Other,
+                    },
+                });
+            }
             thread::sleep(RETRY_DELAY);
         }
     }
 
-    fn run_session(&self, on_start: impl FnOnce(String)) -> anyhow::Result<Infallible> {
-        let stream = match self.settings.connect {
+    fn run_session(
+        &self,
+        settings: &Settings,
+        report: impl Fn(Report),
+    ) -> anyhow::Result<Infallible> {
+        let stream = match settings.connect {
             Some(addr) => TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT)
                 .with_context(|| format!("connexion à {addr} impossible"))?,
             None => connect_usb()?,
         };
-        // A change made before this point is about to be taken into account.
-        self.cancel.store(false, Ordering::Relaxed);
-        let monitor = select(monitor::list()?, &self.selection())?;
+        let monitor = select(monitor::list()?, &settings.selection)?;
         session::run(
             stream,
             &monitor,
             session::Options {
-                fps: self.settings.fps,
-                bitrate: self.settings.bitrate,
-                stats: self.settings.stats,
+                fps: settings.fps,
+                bitrate: settings.bitrate,
             },
             &self.cancel,
-            on_start,
+            report,
         )
     }
 }
 
 /// Tries every device, since an iPhone may be charging next to the iPad.
-fn connect_usb() -> anyhow::Result<TcpStream> {
-    let mut last_error = None;
+fn connect_usb() -> Result<TcpStream, usbmux::Error> {
+    let mut last_error = usbmux::Error::NoDevice;
     for device in usbmux::list_devices()? {
         match usbmux::connect(&device, DEVICE_PORT) {
             Ok(stream) => return Ok(stream),
-            Err(error) => last_error = Some(error),
+            Err(error) => last_error = error,
         }
     }
-    match last_error {
-        Some(error) => Err(error.into()),
-        None => bail!("branche l'iPad en USB et touche « Faire confiance » sur l'iPad"),
-    }
+    Err(last_error)
 }
 
 fn select(monitors: Vec<Monitor>, selection: &Selection) -> anyhow::Result<Monitor> {

@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 
 use clap::{Args, Parser, Subcommand};
 use deskwing_host::service::{Selection, Service, Settings, Status};
+use deskwing_host::session::Report;
 use deskwing_host::{monitor, usbmux};
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 use windows::Win32::UI::HiDpi::{
@@ -61,18 +62,31 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn start(args: StartArgs) -> ! {
-    let service = Service::new(
-        Settings {
-            fps: args.fps,
-            bitrate: args.bitrate * 1_000_000,
-            stats: args.stats,
-            connect: args.connect,
-        },
-        args.monitor.map_or(Selection::Auto, Selection::Number),
-    );
+    let service = Service::new(Settings {
+        selection: args.monitor.map_or(Selection::Auto, Selection::Number),
+        fps: args.fps,
+        bitrate: args.bitrate * 1_000_000,
+        paused: false,
+        connect: args.connect,
+    });
     service.run(|status| match status {
-        Status::Streaming(stream) => println!("Diffusion de {stream}"),
         Status::Waiting { reason, .. } => println!("En attente : {reason}"),
+        Status::Paused => println!("En pause"),
+        Status::Session(Report::Started {
+            monitor,
+            width,
+            height,
+            fps,
+        }) => println!("Diffusion de {monitor} en {width}×{height} à {fps} fps"),
+        Status::Session(Report::Stats {
+            fps,
+            megabits,
+            latency_ms,
+        }) => {
+            if args.stats {
+                println!("{fps:.1} fps, {megabits:.1} Mbit/s, {latency_ms:.1} ms");
+            }
+        }
     })
 }
 

@@ -1,4 +1,7 @@
 //! The application: an icon in the notification area, and no window.
+//!
+//! With `--control`, it shows nothing and is driven by another program instead:
+//! see `deskwing_host::control`.
 
 #![windows_subsystem = "windows"]
 
@@ -6,8 +9,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use anyhow::Context;
+use deskwing_host::control;
 use deskwing_host::monitor::{self, Monitor};
-use deskwing_host::service::{Selection, Service, Settings, Status};
+use deskwing_host::service::{Cause, Selection, Service, Settings, Status};
+use deskwing_host::session::Report;
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use windows::core::{w, HSTRING, PCWSTR};
@@ -28,6 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 /// Passed when Windows starts the application, which then stays silent.
 const BACKGROUND_FLAG: &str = "--background";
+const CONTROL_FLAG: &str = "--control";
 const REFRESH_PERIOD_MS: u32 = 500;
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const RUN_VALUE: PCWSTR = w!("Deskwing");
@@ -39,7 +45,11 @@ const WELCOME: &str = "Deskwing est lancé.\n\n\
     Clique dessus pour voir l'état de l'iPad, choisir l'écran ou quitter.";
 
 fn main() {
-    let background = std::env::args().any(|arg| arg == BACKGROUND_FLAG);
+    let flag = |name: &str| std::env::args().any(|arg| arg == name);
+    let background = flag(BACKGROUND_FLAG);
+    if flag(CONTROL_FLAG) {
+        std::process::exit(run_controlled());
+    }
     if let Err(error) = run(background) {
         show_message(
             &format!("Deskwing a rencontré un problème.\n\n{error:#}"),
@@ -48,10 +58,39 @@ fn main() {
     }
 }
 
+/// Returns whether this is the only running copy. The mutex behind it is held
+/// until the process exits.
+fn claim_instance() -> windows::core::Result<bool> {
+    unsafe {
+        CreateMutexW(None, false, w!("Local\\Deskwing"))?;
+        Ok(GetLastError() != ERROR_ALREADY_EXISTS)
+    }
+}
+
+fn run_controlled() -> i32 {
+    let ready = claim_instance().and_then(|alone| unsafe {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)?;
+        RoInitialize(RO_INIT_MULTITHREADED)?;
+        Ok(alone)
+    });
+    match ready {
+        Ok(true) => {
+            control::run();
+            0
+        }
+        Ok(false) => {
+            control::report_already_running();
+            1
+        }
+        Err(error) => {
+            control::report_fatal(&error.message());
+            1
+        }
+    }
+}
+
 fn run(background: bool) -> anyhow::Result<()> {
-    // Held until the process exits.
-    let _instance = unsafe { CreateMutexW(None, false, w!("Local\\Deskwing"))? };
-    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+    if !claim_instance()? {
         if !background {
             show_message(WELCOME, MB_ICONINFORMATION);
         }
@@ -60,17 +99,21 @@ fn run(background: bool) -> anyhow::Result<()> {
     // Without this, Windows reports scaled coordinates instead of pixels.
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)? };
 
-    let service = Arc::new(Service::new(Settings::default(), Selection::Auto));
+    let service = Arc::new(Service::new(Settings::default()));
     let status = Arc::new(Mutex::new(Status::Waiting {
         reason: "démarrage".into(),
-        service_missing: false,
+        cause: Cause::Other,
     }));
     thread::spawn({
         let (service, status) = (service.clone(), status.clone());
         move || {
             // Failure would surface as a capture error in the status.
             let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
-            service.run(|new| *status.lock().unwrap() = new)
+            service.run(|new| {
+                if !matches!(new, Status::Session(Report::Stats { .. })) {
+                    *status.lock().unwrap() = new;
+                }
+            })
         }
     });
 
@@ -163,9 +206,12 @@ impl Tray {
         let status = self.status.lock().unwrap().clone();
         if self.shown.as_ref() != Some(&status) {
             let (text, service_missing) = match &status {
-                Status::Streaming(stream) => (format!("Connecté : {stream}"), false),
+                Status::Session(Report::Started {
+                    width, height, fps, ..
+                }) => (format!("Connecté en {width}×{height} à {fps} fps"), false),
+                Status::Session(Report::Stats { .. }) | Status::Paused => return Ok(()),
                 Status::Waiting {
-                    service_missing: true,
+                    cause: Cause::ServiceMissing,
                     ..
                 } => ("En attente : iTunes n'est pas installé".into(), true),
                 Status::Waiting { reason, .. } => (format!("En attente : {reason}"), false),
@@ -206,7 +252,7 @@ impl Tray {
             );
             entries.push((label, Selection::Name(monitor.name.clone())));
         }
-        let current = self.service.selection();
+        let current = self.service.settings().selection;
         for (label, selection) in entries {
             let item = CheckMenuItem::new(label, true, selection == current, None);
             self.monitor_menu.append(&item)?;
@@ -234,7 +280,8 @@ impl Tray {
         } else if let Some((_, selection)) =
             self.choices.iter().find(|(item, _)| event.id == item.id())
         {
-            self.service.select(selection.clone());
+            self.service
+                .configure(|settings| settings.selection = selection.clone());
             for (item, other) in &self.choices {
                 item.set_checked(other == selection);
             }

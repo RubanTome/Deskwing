@@ -50,7 +50,7 @@ pub fn run(touches: Receiver<Vec<TouchPoint>>, bounds: Bounds) -> windows::core:
             Err(error) => {
                 // Expected on the lock screen or above an administrator window.
                 if !failing {
-                    println!("Toucher refusé par Windows : {}", error.message());
+                    eprintln!("Toucher refusé par Windows : {}", error.message());
                 }
                 failing = true;
                 fingers.down.clear();

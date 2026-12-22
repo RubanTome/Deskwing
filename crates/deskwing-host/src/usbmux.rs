@@ -21,6 +21,8 @@ const MESSAGE_PLIST: u32 = 8;
 pub enum Error {
     #[error("service USB d'Apple introuvable : installe iTunes, voir docs/installation.md")]
     ServiceUnavailable,
+    #[error("branche l'iPad en USB et touche « Faire confiance » sur l'iPad")]
+    NoDevice,
     #[error("l'app Deskwing n'est pas ouverte sur l'iPad")]
     AppNotRunning,
     #[error("l'iPad a été débranché")]
