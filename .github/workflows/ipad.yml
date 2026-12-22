@@ -38,15 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: brew install xcodegen
-      - run: xcodegen generate
-      - name: Build the app, left unsigned for Sideloadly to sign
-        run: |
-          xcodebuild build -project Deskwing.xcodeproj -scheme Deskwing \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
-          mkdir build/Payload
-          cp -R build/Build/Products/Release-iphoneos/Deskwing.app build/Payload/
-          cd build && zip -qry ../Deskwing.ipa Payload
+      - run: ./package.sh
       - uses: actions/upload-artifact@v7
         with:
           name: Deskwing-iPad

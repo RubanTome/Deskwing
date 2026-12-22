@@ -4,7 +4,7 @@
 
 ## 1. Le programme PC
 
-Décompresse `Deskwing-PC.zip` dans un dossier où il restera, puis double-clique sur `Deskwing.exe`. Une icône apparaît près de l'horloge : son menu montre l'état de l'iPad et permet de choisir l'écran, de démarrer avec Windows ou de quitter.
+Télécharge `Deskwing-PC.zip` depuis la [dernière version](https://github.com/RubanTome/Deskwing/releases/latest). Décompresse-le dans un dossier où il restera, puis double-clique sur `Deskwing.exe`. Une icône apparaît près de l'horloge : son menu montre l'état de l'iPad et permet de choisir l'écran, de démarrer avec Windows ou de quitter.
 
 Le programme n'est pas signé par un certificat payant. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires** puis **Exécuter quand même**.
 
@@ -12,12 +12,11 @@ Il faut aussi **iTunes** et **iCloud**, depuis les liens donnés sur [sideloadly
 
 ## 2. L'app iPad
 
-1. Sur GitHub, ouvre l'onglet **Actions**, workflow **iPad**, puis la dernière exécution réussie.
-2. Télécharge **Deskwing-iPad** en bas de la page et décompresse-le : il contient `Deskwing.ipa`.
-3. Ouvre [Sideloadly](https://sideloadly.io), choisis l'iPad et glisse-y `Deskwing.ipa`.
-4. Saisis ton identifiant Apple et lance l'installation. Un compte gratuit suffit.
-5. Sur l'iPad, active **Réglages → Confidentialité et sécurité → Mode développeur**.
-6. Approuve ton compte dans **Réglages → Général → VPN et gestion de l'appareil**.
+1. Télécharge `Deskwing.ipa` depuis la [dernière version](https://github.com/RubanTome/Deskwing/releases/latest).
+2. Ouvre [Sideloadly](https://sideloadly.io), choisis l'iPad et glisse-y `Deskwing.ipa`.
+3. Saisis ton identifiant Apple et lance l'installation. Un compte gratuit suffit.
+4. Sur l'iPad, active **Réglages → Confidentialité et sécurité → Mode développeur**.
+5. Approuve ton compte dans **Réglages → Général → VPN et gestion de l'appareil**.
 
 L'app n'est publiée nulle part : elle est signée pour toi, sur ton iPad.
 
