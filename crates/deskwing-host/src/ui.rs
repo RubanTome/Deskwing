@@ -19,6 +19,7 @@ pub struct State {
     pub display: Display,
     pub quality: Quality,
     pub startup: bool,
+    pub update: Option<UpdateView>,
     /// Result of the last request, when it failed.
     pub error: Option<String>,
 }
@@ -41,6 +42,13 @@ pub struct Stats {
     pub fps: f64,
     pub megabits: f64,
     pub latency_ms: f64,
+}
+
+/// A newer version, ready to be installed.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct UpdateView {
+    pub version: String,
+    pub installing: bool,
 }
 
 /// How Windows arranges the monitors.
@@ -160,6 +168,7 @@ pub enum Request {
     Open {
         page: Page,
     },
+    Update,
 }
 
 /// The only places the page may open.

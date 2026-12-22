@@ -11,7 +11,8 @@ use std::time::Duration;
 use anyhow::Context;
 use deskwing_host::service::{Service, Settings, Status};
 use deskwing_host::session::Report;
-use deskwing_host::ui::{self, Display, Request, State, Stats, StatusView};
+use deskwing_host::ui::{self, Display, Request, State, Stats, StatusView, UpdateView};
+use deskwing_host::update::{self, Update};
 use deskwing_host::{config, display, startup};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
@@ -51,12 +52,17 @@ const SHOW_EVENT: PCWSTR = if cfg!(debug_assertions) {
 /// In development builds, address of a simulated iPad.
 const CONNECT_VARIABLE: &str = "DESKWING_CONNECT";
 const DISPLAY_PERIOD: Duration = Duration::from_millis(500);
+const UPDATE_PERIOD: Duration = Duration::from_secs(6 * 60 * 60);
+/// After a failure, usually because the computer is offline.
+const UPDATE_RETRY: Duration = Duration::from_secs(10 * 60);
 
 enum Action {
     Show,
     Status(Status),
     Display(Display),
     Request(Request),
+    Update(Update),
+    UpdateFailed(String),
     Failed(String),
     Menu(MenuEvent),
 }
@@ -88,6 +94,7 @@ fn run(background: bool) -> anyhow::Result<()> {
     listen_for_other_instances(proxy.clone())?;
     let service = start_service(proxy.clone());
     watch_displays(proxy.clone());
+    watch_updates(proxy.clone());
     forward_tray_events(&proxy);
 
     let mut app = App::new(service, proxy)?;
@@ -191,6 +198,23 @@ fn watch_displays(proxy: EventLoopProxy<Action>) {
     });
 }
 
+/// Stops at the first new version: starting again finds later ones.
+fn watch_updates(proxy: EventLoopProxy<Action>) {
+    thread::spawn(move || loop {
+        match update::check() {
+            Ok(Some(update)) => {
+                let _ = proxy.send_event(Action::Update(update));
+                return;
+            }
+            Ok(None) => thread::sleep(UPDATE_PERIOD),
+            Err(error) => {
+                eprintln!("Mises à jour impossibles à chercher : {error:#}");
+                thread::sleep(UPDATE_RETRY);
+            }
+        }
+    });
+}
+
 fn forward_tray_events(proxy: &EventLoopProxy<Action>) {
     let menu = proxy.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |event| {
@@ -213,6 +237,7 @@ struct App {
     service: Arc<Service>,
     proxy: EventLoopProxy<Action>,
     state: State,
+    update: Option<Update>,
     tray: Tray,
     window: Option<AppWindow>,
 }
@@ -229,8 +254,10 @@ impl App {
                 display: Display::default(),
                 quality: config::load().quality,
                 startup: startup::enabled(),
+                update: None,
                 error: None,
             },
+            update: None,
             tray: Tray::new()?,
             window: None,
         })
@@ -271,6 +298,20 @@ impl App {
                 }
             }
             Action::Display(display) => self.state.display = display,
+            Action::Update(update) => {
+                self.tray.offer_update(&update.version)?;
+                self.state.update = Some(UpdateView {
+                    version: update.version.clone(),
+                    installing: false,
+                });
+                self.update = Some(update);
+            }
+            Action::UpdateFailed(error) => {
+                if let Some(view) = &mut self.state.update {
+                    view.installing = false;
+                }
+                self.state.error = Some(error);
+            }
             Action::Failed(error) => self.state.error = Some(error),
             Action::Request(request) => {
                 self.state.error = None;
@@ -279,6 +320,11 @@ impl App {
             Action::Menu(event) if event.id == self.tray.open.id() => self.show_window(target)?,
             Action::Menu(event) if event.id == self.tray.pause.id() => {
                 self.pause(self.tray.pause.is_checked())
+            }
+            Action::Menu(event) if event.id == self.tray.update.id() => {
+                // The window tells how it goes.
+                self.show_window(target)?;
+                self.install_update();
             }
             Action::Menu(_) | Action::Show => {}
         }
@@ -312,7 +358,25 @@ impl App {
                 self.state.startup = startup::enabled();
             }
             Request::Open { page } => open(page.address()),
+            Request::Update => self.install_update(),
         }
+    }
+
+    fn install_update(&mut self) {
+        let (Some(update), Some(view)) = (self.update.clone(), &mut self.state.update) else {
+            return;
+        };
+        if view.installing {
+            return;
+        }
+        view.installing = true;
+        let proxy = self.proxy.clone();
+        thread::spawn(move || {
+            if let Err(error) = update.install() {
+                let error = format!("La mise à jour n'a pas abouti : {error:#}");
+                let _ = proxy.send_event(Action::UpdateFailed(error));
+            }
+        });
     }
 
     fn pause(&self, paused: bool) {
@@ -378,6 +442,8 @@ impl AppWindow {
 
 struct Tray {
     icon: TrayIcon,
+    menu: Menu,
+    update: MenuItem,
     status: MenuItem,
     open: MenuItem,
     pause: CheckMenuItem,
@@ -390,6 +456,7 @@ impl Tray {
         let open = MenuItem::new("Ouvrir Deskwing", true, None);
         let pause = CheckMenuItem::new("En pause", true, false, None);
         let quit = MenuItem::new("Quitter", true, None);
+        let update = MenuItem::new("Mettre à jour", true, None);
         let menu = Menu::with_items(&[
             &status,
             &PredefinedMenuItem::separator(),
@@ -401,17 +468,27 @@ impl Tray {
         let icon = TrayIconBuilder::new()
             .with_icon(Icon::from_resource(1, None)?)
             .with_tooltip("Deskwing")
-            .with_menu(Box::new(menu))
+            .with_menu(Box::new(menu.clone()))
             .with_menu_on_left_click(false)
             .build()
             .context("icône de notification impossible à créer")?;
         Ok(Self {
             icon,
+            menu,
+            update,
             status,
             open,
             pause,
             quit,
         })
+    }
+
+    /// Adds the update to the menu, under the status.
+    fn offer_update(&self, version: &str) -> anyhow::Result<()> {
+        self.update
+            .set_text(format!("Installer la version {version}"));
+        self.menu.insert(&self.update, 1)?;
+        Ok(())
     }
 
     fn update(&self, status: &StatusView) -> anyhow::Result<()> {
