@@ -19,9 +19,7 @@ const MESSAGE_PLIST: u32 = 8;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error(
-        "service USB d'Apple introuvable : installe « Appareils Apple » (Microsoft Store) ou iTunes"
-    )]
+    #[error("service USB d'Apple introuvable : installe iTunes, voir docs/installation.md")]
     ServiceUnavailable,
     #[error("l'app Deskwing n'est pas ouverte sur l'iPad")]
     AppNotRunning,
