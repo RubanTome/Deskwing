@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#dbe7ff"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <!-- Same drawing as the PC icon, 256 units wide. -->
+  <g transform="translate(130 114) scale(3)">
+    <rect x="10" y="30" width="205" height="160" rx="18" fill="#1d4ed8"/>
+    <rect x="27" y="47" width="171" height="126" rx="6" fill="#bfdbfe"/>
+    <path d="M83 188h59v26H83z" fill="#1d4ed8"/>
+    <rect x="55" y="212" width="115" height="20" rx="9" fill="#1d4ed8"/>
+    <rect x="125" y="100" width="125" height="140" rx="20" fill="#e6eeff"/>
+    <rect x="133" y="108" width="109" height="124" rx="15" fill="#0f172a"/>
+    <rect x="146" y="121" width="83" height="98" rx="5" fill="#fb923c"/>
+  </g>
+</svg>
