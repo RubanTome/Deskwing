@@ -26,7 +26,7 @@ const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 /// iPadOS suspends the app in the background: it then stops acknowledging.
 const STALL_TIMEOUT: Duration = Duration::from_secs(5);
 const IDLE_WAIT: Duration = Duration::from_secs(1);
-const STATS_PERIOD: Duration = Duration::from_secs(5);
+const STATS_PERIOD: Duration = Duration::from_secs(2);
 /// Largest size every H.264 hardware encoder accepts.
 const MAX_ENCODED_SIDE: u32 = 4096;
 
@@ -34,7 +34,24 @@ const MAX_ENCODED_SIDE: u32 = 4096;
 pub struct Options {
     pub fps: u32,
     pub bitrate: u32,
-    pub stats: bool,
+}
+
+/// What the session tells the application.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Report {
+    Started {
+        monitor: String,
+        width: u32,
+        height: u32,
+        fps: u32,
+    },
+    /// Averages over the last seconds.
+    Stats {
+        fps: f64,
+        megabits: f64,
+        /// From the start of encoding to the acknowledgement of the iPad.
+        latency_ms: f64,
+    },
 }
 
 enum Event {
@@ -45,13 +62,13 @@ enum Event {
 }
 
 /// Streams the monitor until the iPad disconnects, `cancel` is set or an error
-/// occurs. `on_start` receives a description of the stream.
+/// occurs.
 pub fn run(
     mut stream: TcpStream,
     monitor: &Monitor,
     options: Options,
     cancel: &AtomicBool,
-    on_start: impl FnOnce(String),
+    report: impl Fn(Report),
 ) -> anyhow::Result<Infallible> {
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(HELLO_TIMEOUT))?;
@@ -96,12 +113,12 @@ pub fn run(
         fps: fps as u8,
     }
     .write_to(&mut stream)?;
-    on_start(format!(
-        "{} en {}×{} à {fps} fps",
-        monitor.name.trim_start_matches(r"\\.\"),
-        size.0,
-        size.1
-    ));
+    report(Report::Started {
+        monitor: monitor.name.clone(),
+        width: size.0,
+        height: size.1,
+        fps,
+    });
 
     let reader = stream.try_clone()?;
     let _closer = CloseOnDrop(stream.try_clone()?);
@@ -109,7 +126,7 @@ pub fn run(
     let bounds = monitor.bounds;
     thread::spawn(move || {
         if let Err(error) = touch::run(touch_inbox, bounds) {
-            println!("Tactile indisponible : {}", error.message());
+            eprintln!("Tactile indisponible : {}", error.message());
         }
     });
     thread::spawn(move || read_messages(reader, events, touches));
@@ -121,10 +138,10 @@ pub fn run(
     let mut remaining = 0;
     let (mut sent, mut acked) = (0u32, 0u32);
     let mut last_ack = Instant::now();
-    let mut stats = Stats::new(options.stats);
+    let mut stats = Stats::new();
     loop {
-        if cancel.swap(false, Ordering::Relaxed) {
-            bail!("changement d'écran");
+        if cancel.load(Ordering::Relaxed) {
+            bail!("réglages modifiés");
         }
         let wanted = remaining > 0;
         let ready = sent.wrapping_sub(acked) < MAX_IN_FLIGHT;
@@ -195,7 +212,9 @@ pub fn run(
         remaining -= 1;
         // Stay on a regular grid, unless we are already late by a full frame.
         next_due = (next_due + interval).max(now);
-        stats.print();
+        if let Some(stats) = stats.take() {
+            report(stats);
+        }
     }
 }
 
@@ -242,9 +261,8 @@ fn fit(source: (u32, u32), target: (u32, u32)) -> (u32, u32) {
     (even(width), even(height))
 }
 
-/// Periodic figures, to diagnose quality or latency problems.
+/// Measures of the current period.
 struct Stats {
-    enabled: bool,
     since: Instant,
     frames: u32,
     bytes: usize,
@@ -253,9 +271,8 @@ struct Stats {
 }
 
 impl Stats {
-    fn new(enabled: bool) -> Self {
+    fn new() -> Self {
         Self {
-            enabled,
             since: Instant::now(),
             frames: 0,
             bytes: 0,
@@ -265,11 +282,9 @@ impl Stats {
     }
 
     fn sent(&mut self, id: u32, bytes: usize, started: Instant) {
-        if self.enabled {
-            self.frames += 1;
-            self.bytes += bytes;
-            self.in_flight.push((id, started));
-        }
+        self.frames += 1;
+        self.bytes += bytes;
+        self.in_flight.push((id, started));
     }
 
     fn acked(&mut self, id: u32) {
@@ -282,23 +297,24 @@ impl Stats {
         });
     }
 
-    fn print(&mut self) {
+    /// Returns the averages and starts over, once per period.
+    fn take(&mut self) -> Option<Report> {
         let elapsed = self.since.elapsed();
-        if !self.enabled || elapsed < STATS_PERIOD {
-            return;
+        if elapsed < STATS_PERIOD {
+            return None;
         }
         let seconds = elapsed.as_secs_f64();
-        let latency = self.latencies.iter().sum::<Duration>().as_secs_f64() * 1000.0
-            / self.latencies.len().max(1) as f64;
-        println!(
-            "{:.1} fps, {:.1} Mbit/s, {latency:.1} ms entre l'encodage et la réception",
-            f64::from(self.frames) / seconds,
-            self.bytes as f64 * 8.0 / 1e6 / seconds,
-        );
+        let latency = self.latencies.iter().sum::<Duration>().as_secs_f64();
+        let report = Report::Stats {
+            fps: f64::from(self.frames) / seconds,
+            megabits: self.bytes as f64 * 8.0 / 1e6 / seconds,
+            latency_ms: latency * 1000.0 / self.latencies.len().max(1) as f64,
+        };
         self.since = Instant::now();
         self.frames = 0;
         self.bytes = 0;
         self.latencies.clear();
+        Some(report)
     }
 }
 
