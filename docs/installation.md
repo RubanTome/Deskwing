@@ -2,11 +2,13 @@
 
 À faire une seule fois, sauf la signature de l'app iPad (voir l'étape 3).
 
-## 1. Le programme PC
+## 1. L'app PC
 
-Télécharge `Deskwing-PC.zip` depuis la [dernière version](https://github.com/RubanTome/Deskwing/releases/latest). Décompresse-le dans un dossier où il restera, puis double-clique sur `Deskwing.exe`. Une icône apparaît près de l'horloge : son menu montre l'état de l'iPad et permet de choisir l'écran, de démarrer avec Windows ou de quitter.
+Télécharge `Deskwing-Setup.exe` depuis la [dernière version](https://github.com/RubanTome/Deskwing/releases/latest) et lance-le. Il installe l'app et l'écran virtuel, puis ajoute Deskwing au menu Démarrer. Pour une mise à jour, lance simplement le nouvel installateur.
 
 Le programme n'est pas signé par un certificat payant. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires** puis **Exécuter quand même**.
+
+Fermer la fenêtre laisse Deskwing actif près de l'horloge. Pour l'arrêter, fais un clic droit sur son icône puis **Quitter**.
 
 Il faut aussi **iTunes** et **iCloud**, depuis les liens donnés sur [sideloadly.io](https://sideloadly.io) et non depuis le Microsoft Store : iTunes apporte le service USB d'Apple, et Sideloadly exige ces versions. Branche ensuite l'iPad, déverrouille-le et touche **Faire confiance**.
 
@@ -26,23 +28,36 @@ Avec un compte Apple gratuit, l'app cesse de s'ouvrir après 7 jours et il faut 
 
 Un compte développeur Apple payant porte ce délai à un an.
 
-## 4. L'écran virtuel (PC)
-
-Sans lui, Deskwing diffuse une copie de l'écran principal. Pour **étendre** le bureau, il faut le pilote libre [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver).
-
-Une fois le pilote installé, un nouvel écran apparaît dans **Paramètres → Système → Affichage** de Windows. C'est là que tu choisis d'étendre ou de dupliquer, et que tu places l'écran à gauche, à droite, en haut ou en bas.
-
-## 5. Utilisation
+## 4. Utilisation
 
 1. Lance Deskwing sur le PC, si ce n'est pas déjà fait.
-2. Branche l'iPad et ouvre Deskwing dessus. L'image apparaît toute seule.
+2. Branche l'iPad et ouvre Deskwing dessus. L'image apparaît toute seule, en écran étendu.
 
-Deskwing choisit le premier écran secondaire, ou l'écran principal s'il est seul. Le menu de l'icône permet d'en choisir un autre.
+Pour changer de mode, utilise **Windows + P** ou la fenêtre de Deskwing :
+
+| Mode | L'iPad montre |
+| --- | --- |
+| Écran du PC uniquement | rien |
+| Dupliquer | la même chose que le PC |
+| Étendre | la suite du bureau |
+| Deuxième écran uniquement | tout le bureau, le PC s'éteint |
+
+L'iPad figure aussi dans **Paramètres → Système → Affichage** sous le nom « ParsecVDA ». Tu peux y changer sa position, sa résolution et la taille du texte, et Windows retient tes choix.
+
+L'écran numéro 1 de Deskwing est l'écran principal, celui de la barre des tâches. Windows attribue ses propres numéros et ne permet pas de les modifier : seuls ceux de Deskwing suivent ton choix.
+
+L'écran disparaît de Windows une dizaine de secondes après la fermeture de l'app iPad.
+
+## Désinstaller
+
+Dans **Paramètres → Applications**, retire **Deskwing** et **Parsec Virtual Display Driver**.
 
 ## En cas de problème
 
 | Message | Solution |
 | --- | --- |
+| L'écran virtuel n'est pas installé | Relancer `Deskwing-Setup.exe` avec une connexion internet |
+| Une ancienne version de Deskwing est encore ouverte | La quitter avec son icône près de l'horloge |
 | iTunes n'est pas installé | Installer iTunes (étape 1) puis redémarrer le PC |
 | branche l'iPad en USB… | Changer de câble : certains ne font que la charge |
 | l'app Deskwing n'est pas ouverte | L'ouvrir sur l'iPad et la garder au premier plan |

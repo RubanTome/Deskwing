@@ -17,6 +17,17 @@ pub enum Quality {
     Sharp,
 }
 
+impl Quality {
+    /// Frames per second, and bits per second.
+    pub fn values(self) -> (u32, u32) {
+        match self {
+            Self::Light => (30, 15_000_000),
+            Self::Balanced => (60, 30_000_000),
+            Self::Sharp => (60, 60_000_000),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
