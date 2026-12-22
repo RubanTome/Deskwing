@@ -19,14 +19,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked --bin deskwing
+      - name: Install Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --version 6.7.1 -y --no-progress }
+      - run: installer/build.ps1
+        shell: pwsh
       - name: Publish the release with the PC app
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory Deskwing | Out-Null
-          Copy-Item target/release/deskwing.exe Deskwing/Deskwing.exe
-          Compress-Archive Deskwing Deskwing-PC.zip
-          gh release create $env:TAG Deskwing-PC.zip --verify-tag --title "Deskwing $env:TAG" --notes-file docs/release-notes.md
+        run: gh release create $env:TAG target/installer/Deskwing-Setup.exe --verify-tag --title "Deskwing $env:TAG" --notes-file docs/release-notes.md
 
   # Separate, because macOS machines can take hours to become available.
   ipad:

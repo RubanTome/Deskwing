@@ -17,9 +17,13 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked --bin deskwing
+      - name: Install Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --version 6.7.1 -y --no-progress }
+      - run: installer/build.ps1
+        shell: pwsh
       - uses: actions/upload-artifact@v7
         with:
           name: Deskwing-PC
-          path: target/release/deskwing.exe
+          path: target/installer/Deskwing-Setup.exe
           if-no-files-found: error
