@@ -16,7 +16,7 @@ jobs:
   test:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: brew install xcodegen
       - run: xcodegen generate
       - name: Test on an iPad simulator
@@ -28,7 +28,7 @@ jobs:
   package:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: brew install xcodegen
       - run: xcodegen generate
       - name: Build the app, left unsigned for Sideloadly to sign
@@ -39,7 +39,7 @@ jobs:
           mkdir build/Payload
           cp -R build/Build/Products/Release-iphoneos/Deskwing.app build/Payload/
           cd build && zip -qry ../Deskwing.ipa Payload
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Deskwing-iPad
           path: ios/Deskwing.ipa
