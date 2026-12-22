@@ -2,17 +2,13 @@
 
 À faire une seule fois, sauf la signature de l'app iPad (voir l'étape 3).
 
-## 1. Le service USB d'Apple (PC)
+## 1. Le programme PC
 
-Installe **iTunes** et **iCloud** depuis les liens donnés sur [sideloadly.io](https://sideloadly.io), et non depuis le Microsoft Store : Sideloadly exige ces versions. iTunes installe aussi le service USB que Deskwing utilise.
+Décompresse `Deskwing-PC.zip` dans un dossier où il restera, puis double-clique sur `Deskwing.exe`. Une icône apparaît près de l'horloge : son menu montre l'état de l'iPad et permet de choisir l'écran, de démarrer avec Windows ou de quitter.
 
-Branche ensuite l'iPad, déverrouille-le et touche **Faire confiance**. Pour vérifier :
+Le programme n'est pas signé par un certificat payant. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires** puis **Exécuter quand même**.
 
-```powershell
-cargo run --release -- devices
-```
-
-L'identifiant de l'iPad doit s'afficher.
+Il faut aussi **iTunes** et **iCloud**, depuis les liens donnés sur [sideloadly.io](https://sideloadly.io) et non depuis le Microsoft Store : iTunes apporte le service USB d'Apple, et Sideloadly exige ces versions. Branche ensuite l'iPad, déverrouille-le et touche **Faire confiance**.
 
 ## 2. L'app iPad
 
@@ -39,22 +35,18 @@ Une fois le pilote installé, un nouvel écran apparaît dans **Paramètres → 
 
 ## 5. Utilisation
 
-1. Branche l'iPad et ouvre Deskwing dessus.
-2. Sur le PC :
+1. Lance Deskwing sur le PC, si ce n'est pas déjà fait.
+2. Branche l'iPad et ouvre Deskwing dessus. L'image apparaît toute seule.
 
-```powershell
-cargo run --release -- start
-```
-
-Deskwing choisit le premier écran secondaire, ou l'écran principal s'il est seul. Pour en choisir un autre, `monitors` donne les numéros et `start --monitor 2` sélectionne le deuxième.
+Deskwing choisit le premier écran secondaire, ou l'écran principal s'il est seul. Le menu de l'icône permet d'en choisir un autre.
 
 ## En cas de problème
 
 | Message | Solution |
 | --- | --- |
-| service USB d'Apple introuvable | Installer iTunes (étape 1) puis redémarrer le PC |
+| iTunes n'est pas installé | Installer iTunes (étape 1) puis redémarrer le PC |
 | branche l'iPad en USB… | Changer de câble : certains ne font que la charge |
 | l'app Deskwing n'est pas ouverte | L'ouvrir sur l'iPad et la garder au premier plan |
 | Toucher refusé par Windows | Normal sur l'écran de verrouillage et les fenêtres lancées en administrateur |
 
-`start --stats` affiche les fps, le débit et la latence.
+Pour aller plus loin, `cargo run --release --bin deskwing-cli -- start --stats` affiche les fps, le débit et la latence.

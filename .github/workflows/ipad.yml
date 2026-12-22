@@ -1,9 +1,17 @@
 name: iPad
 
+# macOS machines are scarce: only use them when the app changes.
 on:
   push:
     branches: [main]
+    paths: ["ios/**", ".github/workflows/ipad.yml"]
   pull_request:
+    paths: ["ios/**", ".github/workflows/ipad.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ipad-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

@@ -1,19 +1,14 @@
-use std::convert::Infallible;
-use std::net::{SocketAddr, TcpStream};
-use std::thread;
-use std::time::Duration;
+//! Command line version, for development and troubleshooting.
 
-use anyhow::{bail, Context};
+use std::net::SocketAddr;
+
 use clap::{Args, Parser, Subcommand};
-use deskwing_host::monitor::{self, Monitor};
-use deskwing_host::{session, usbmux};
-use deskwing_protocol::DEVICE_PORT;
+use deskwing_host::service::{Selection, Service, Settings, Status};
+use deskwing_host::{monitor, usbmux};
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
-
-const RETRY_DELAY: Duration = Duration::from_secs(1);
 
 /// Utilise un iPad comme deuxième écran tactile, par USB.
 #[derive(Parser)]
@@ -59,67 +54,26 @@ fn main() -> anyhow::Result<()> {
         RoInitialize(RO_INIT_MULTITHREADED)?;
     }
     match Cli::parse().command {
-        Command::Start(args) => start(&args),
+        Command::Start(args) => start(args),
         Command::Monitors => list_monitors(),
         Command::Devices => list_devices(),
     }
 }
 
-fn start(args: &StartArgs) -> ! {
-    let mut last_status = String::new();
-    loop {
-        let Err(error) = run_session(args);
-        // The same problem usually repeats until the user acts on it.
-        let status = format!("{error:#}");
-        if status != last_status {
-            println!("En attente : {status}");
-            last_status = status;
-        }
-        thread::sleep(RETRY_DELAY);
-    }
-}
-
-fn run_session(args: &StartArgs) -> anyhow::Result<Infallible> {
-    let stream = match args.connect {
-        Some(addr) => TcpStream::connect_timeout(&addr, Duration::from_secs(3))
-            .with_context(|| format!("connexion à {addr} impossible"))?,
-        None => connect_usb()?,
-    };
-    let monitor = select_monitor(monitor::list()?, args.monitor)?;
-    session::run(
-        stream,
-        &monitor,
-        session::Options {
+fn start(args: StartArgs) -> ! {
+    let service = Service::new(
+        Settings {
             fps: args.fps,
             bitrate: args.bitrate * 1_000_000,
             stats: args.stats,
+            connect: args.connect,
         },
-    )
-}
-
-/// Tries every device, since an iPhone may be charging next to the iPad.
-fn connect_usb() -> anyhow::Result<TcpStream> {
-    let mut last_error = None;
-    for device in usbmux::list_devices()? {
-        match usbmux::connect(&device, DEVICE_PORT) {
-            Ok(stream) => return Ok(stream),
-            Err(error) => last_error = Some(error),
-        }
-    }
-    match last_error {
-        Some(error) => Err(error.into()),
-        None => bail!("branche l'iPad en USB et touche « Faire confiance » sur l'iPad"),
-    }
-}
-
-fn select_monitor(monitors: Vec<Monitor>, number: Option<usize>) -> anyhow::Result<Monitor> {
-    let index = match number {
-        Some(number) => number.checked_sub(1),
-        None => Some(monitors.iter().position(|m| !m.primary).unwrap_or(0)),
-    };
-    index
-        .and_then(|index| monitors.into_iter().nth(index))
-        .context("écran introuvable, voir `deskwing monitors`")
+        args.monitor.map_or(Selection::Auto, Selection::Number),
+    );
+    service.run(|status| match status {
+        Status::Streaming(stream) => println!("Diffusion de {stream}"),
+        Status::Waiting { reason, .. } => println!("En attente : {reason}"),
+    })
 }
 
 fn list_monitors() -> anyhow::Result<()> {

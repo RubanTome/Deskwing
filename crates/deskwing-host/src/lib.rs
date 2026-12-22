@@ -5,6 +5,7 @@ pub mod convert;
 pub mod encoder;
 pub mod gpu;
 pub mod monitor;
+pub mod service;
 pub mod session;
 pub mod touch;
 pub mod usbmux;

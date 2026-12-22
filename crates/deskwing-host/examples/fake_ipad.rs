@@ -2,7 +2,7 @@
 //!
 //! ```powershell
 //! cargo run --example fake_ipad -- 10 capture.h264
-//! cargo run -- start --stats --connect 127.0.0.1:7891
+//! cargo run --bin deskwing-cli -- start --stats --connect 127.0.0.1:7891
 //! ```
 
 use std::fs::File;
