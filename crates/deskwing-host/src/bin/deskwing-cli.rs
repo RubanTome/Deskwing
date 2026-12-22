@@ -2,10 +2,10 @@
 
 use std::net::SocketAddr;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use deskwing_host::service::{Selection, Service, Settings, Status};
 use deskwing_host::session::Report;
-use deskwing_host::{monitor, usbmux};
+use deskwing_host::{display, monitor, usbmux};
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -27,11 +27,39 @@ enum Command {
     Monitors,
     /// Liste les iPad et iPhone branchés en USB
     Devices,
+    /// Choisit comment Windows utilise les écrans, comme Win+P
+    Mode { mode: ModeArg },
+    /// Place l'écran de l'iPad par rapport aux autres
+    Place { side: SideArg },
+    /// Choisit l'écran principal de Windows
+    Main { screen: MainArg },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ModeArg {
+    Pc,
+    Duplicate,
+    Extend,
+    Second,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum SideArg {
+    Left,
+    Right,
+    Above,
+    Below,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum MainArg {
+    Pc,
+    Ipad,
 }
 
 #[derive(Args)]
 struct StartArgs {
-    /// Numéro de l'écran (voir `monitors`) ; par défaut le premier écran secondaire
+    /// Numéro de l'écran (voir `monitors`) ; par défaut l'écran virtuel de l'iPad
     #[arg(long)]
     monitor: Option<usize>,
     /// Images par seconde
@@ -58,6 +86,19 @@ fn main() -> anyhow::Result<()> {
         Command::Start(args) => start(args),
         Command::Monitors => list_monitors(),
         Command::Devices => list_devices(),
+        Command::Mode { mode } => Ok(display::set_mode(match mode {
+            ModeArg::Pc => display::Mode::PcOnly,
+            ModeArg::Duplicate => display::Mode::Duplicate,
+            ModeArg::Extend => display::Mode::Extend,
+            ModeArg::Second => display::Mode::SecondOnly,
+        })?),
+        Command::Place { side } => display::place(match side {
+            SideArg::Left => display::Side::Left,
+            SideArg::Right => display::Side::Right,
+            SideArg::Above => display::Side::Above,
+            SideArg::Below => display::Side::Below,
+        }),
+        Command::Main { screen } => display::set_primary(screen == MainArg::Ipad),
     }
 }
 
@@ -72,6 +113,7 @@ fn start(args: StartArgs) -> ! {
     service.run(|status| match status {
         Status::Waiting { reason, .. } => println!("En attente : {reason}"),
         Status::Paused => println!("En pause"),
+        Status::ScreenOff => println!("L'écran de l'iPad est désactivé dans Windows"),
         Status::Session(Report::Started {
             monitor,
             width,
@@ -91,6 +133,7 @@ fn start(args: StartArgs) -> ! {
 }
 
 fn list_monitors() -> anyhow::Result<()> {
+    println!("Mode : {:?}", display::mode()?);
     for (index, monitor) in monitor::list()?.iter().enumerate() {
         let bounds = monitor.bounds;
         println!(

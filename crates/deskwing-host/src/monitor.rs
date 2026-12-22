@@ -16,12 +16,18 @@ pub struct Bounds {
     pub height: u32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Monitor {
-    pub handle: HMONITOR,
+    pub(crate) handle: isize,
     pub name: String,
     pub bounds: Bounds,
     pub primary: bool,
+}
+
+impl Monitor {
+    pub fn handle(&self) -> HMONITOR {
+        HMONITOR(self.handle as *mut _)
+    }
 }
 
 pub fn list() -> windows::core::Result<Vec<Monitor>> {
@@ -55,7 +61,7 @@ fn describe(handle: HMONITOR) -> windows::core::Result<Monitor> {
         .position(|&c| c == 0)
         .unwrap_or(info.szDevice.len());
     Ok(Monitor {
-        handle,
+        handle: handle.0 as isize,
         name: String::from_utf16_lossy(&info.szDevice[..name_len]),
         bounds: Bounds {
             left: rect.left,
