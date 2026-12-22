@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Deskwing</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1226);--ink:light-dark(#0f172a,#e8eefc);--soft:light-dark(#e4ecff,#1a2a57);--dim:light-dark(#475569,#a9b8dc);--blue:#1d4ed8;--hot:#fb923c}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);user-select:none;cursor:default}
+h1,h2{font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;font-weight:600;margin:0;line-height:1.15}
+h1{font-size:clamp(26px,3.6vw,38px)}h2{font-size:18px}
+p{margin:0}
+#stage{background:var(--blue);color:#fff;padding:32px;display:grid;align-content:center;gap:18px;justify-items:start}
+#stage svg{width:100%;max-height:38vh;display:block}
+#cable{stroke-dasharray:10 9;opacity:.45}
+.on #cable{opacity:1;animation:flow .7s linear infinite}
+#remote{opacity:0;transition:opacity .4s}.on #remote{opacity:1}
+@keyframes flow{to{stroke-dashoffset:-19}}
+@media(prefers-reduced-motion:reduce){.on #cable{animation:none}#remote{transition:none}}
+#stats{display:flex;gap:24px;flex-wrap:wrap}
+#stats b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+#panel{padding:28px 32px;display:grid;gap:26px;align-content:center}
+section{display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-weight:600;line-height:1.2;min-height:42px;padding:9px 15px;border:0;border-radius:10px;background:var(--soft);color:var(--ink);cursor:pointer}
+button:hover:enabled{filter:brightness(1.07)}button:disabled{opacity:.45;cursor:default}
+#action{background:var(--hot);color:#1a1005;min-height:48px;padding:12px 22px;font-size:17px}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}#stage :focus-visible{outline-color:#fff}
+[aria-pressed=true]{background:var(--blue);color:#fff}[aria-pressed=true]:disabled{opacity:.6}
+#modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#map{position:relative;height:130px}
+#map div{position:absolute;display:grid;place-content:center;text-align:center;border-radius:8px;border:2px solid var(--bg);background:var(--soft);font-weight:600;line-height:1.15}
+#map .ipad{background:var(--hot);color:#1a1005}#map b{font-size:24px}
+.note{color:var(--dim)}
+#error{background:light-dark(#fff1e6,#4a2411);padding:10px 14px;border-radius:10px}
+label{display:flex;gap:10px;align-items:center;min-height:32px;cursor:pointer}
+input{width:18px;height:18px;accent-color:var(--blue)}
+#version{color:var(--dim);font-size:13px}
+@media(max-width:760px){body{grid-template-columns:minmax(0,1fr)}#stage,#panel{padding:24px 20px}#stage svg{max-height:28vh}}
+</style>
+</head>
+<body>
+<main id="stage">
+<svg viewBox="0 0 520 300" role="img" aria-label="Un PC relié par câble USB à un iPad">
+<rect x="10" y="10" width="300" height="192" rx="16" fill="#0b1226"/><rect x="23" y="23" width="274" height="166" rx="6" fill="#bfdbfe"/>
+<rect x="44" y="46" width="140" height="92" rx="8" fill="#fff"/><path d="M44 66v-12a8 8 0 0 1 8-8h124a8 8 0 0 1 8 8v12z" fill="#1e3a8a"/><path d="M60 86h96M60 104h76M60 121h88" stroke="#93b4e8" stroke-width="7" stroke-linecap="round"/>
+<path d="M0 208h320l-14 20H14z" fill="#1e3a8a"/>
+<path id="cable" d="M160 230c0 50 40 52 110 52h100c26 0 30-10 30-36" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+<rect x="292" y="80" width="216" height="162" rx="18" fill="#fff" stroke="#0b1226" stroke-width="8"/><rect x="310" y="98" width="180" height="126" rx="6" fill="#334155"/>
+<g id="remote"><rect x="310" y="98" width="180" height="126" rx="6" fill="#fdba74"/><rect x="332" y="120" width="136" height="82" rx="8" fill="#fff"/><path d="M332 140v-12a8 8 0 0 1 8-8h120a8 8 0 0 1 8 8v12z" fill="#9a3412"/></g>
+</svg>
+<h1 id="title" role="status">Démarrage…</h1>
+<p id="detail"></p>
+<button id="action" hidden></button>
+<div id="stats" hidden><span><b id="fps"></b>images/s</span><span><b id="latency"></b>de délai</span><span><b id="megabits"></b>de débit</span></div>
+</main>
+<div id="panel">
+<p id="error" role="alert" hidden></p>
+<section>
+<h2>Affichage</h2>
+<div id="modes"></div>
+<p class="note" id="modes-note"></p>
+</section>
+<section id="layout" hidden>
+<h2>Disposition</h2>
+<div id="map"></div>
+<p id="place-label">Placer l'iPad</p>
+<div class="row" id="sides" role="group" aria-labelledby="place-label"></div>
+<p id="primary-label">Écran 1 (principal)</p>
+<div class="row" id="primary" role="group" aria-labelledby="primary-label"></div>
+</section>
+<section>
+<h2>Qualité</h2>
+<div class="row" id="quality"></div>
+</section>
+<section>
+<label><input type="checkbox" id="startup"> Démarrer avec Windows</label>
+<div class="row"><button id="settings">Paramètres d'affichage</button><button id="guide">Guide d'installation</button></div>
+<p id="version"></p>
+</section>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const ask = (request) => window.ipc.postMessage(JSON.stringify(request));
+
+const MODES = {
+  pc_only: "Écran du PC uniquement",
+  duplicate: "Dupliquer",
+  extend: "Étendre",
+  second_only: "Deuxième écran uniquement",
+};
+const SIDES = { left: "À gauche", right: "À droite", above: "Au-dessus", below: "En dessous" };
+const QUALITIES = { light: "Légère", balanced: "Fluide", sharp: "Maximale" };
+
+/** Buttons of which one is selected. Kept in place, so focus is not lost. */
+function choices(id, labels, current, enabled, request) {
+  const box = $(id);
+  for (const [value, label] of Object.entries(labels)) {
+    let button = box.querySelector(`[data-value="${value}"]`);
+    if (!button) {
+      button = document.createElement("button");
+      button.dataset.value = value;
+      button.textContent = label;
+      button.onclick = () => ask(request(value));
+      box.append(button);
+    }
+    button.setAttribute("aria-pressed", value === current);
+    button.disabled = !enabled;
+  }
+}
+
+const open = (page) => () => ask({ do: "open", page });
+const extend = { label: "Étendre l'écran", run: () => ask({ do: "mode", mode: "extend" }) };
+const STATUS = {
+  starting: () => ["Démarrage…"],
+  service_missing: () => ["Il manque iTunes", "Il contient le pilote USB d'Apple. Une fois installé, Deskwing le trouve tout seul.",
+    { label: "Télécharger iTunes", run: open("itunes") }],
+  no_device: () => ["Branche ton iPad", "Avec son câble USB, puis touche « Faire confiance » sur l'iPad."],
+  app_closed: () => ["Ouvre Deskwing sur l'iPad", "Il est bien branché. L'image arrivera dès que l'app sera ouverte."],
+  retrying: ({ reason }) => ["Connexion interrompue", `${reason}. Nouvel essai en cours.`],
+  paused: () => ["En pause", "L'iPad n'affiche plus ton PC.", { label: "Reprendre", run: () => ask({ do: "pause", paused: false }) }],
+  screen_off: () => ["Écran de l'iPad éteint", "Windows utilise seulement l'écran du PC.", extend],
+  connected: ({ width, height }) => ["iPad connecté", `Image en ${width}×${height}, tactile actif.`,
+    { label: "Mettre en pause", run: () => ask({ do: "pause", paused: true }) }],
+};
+
+/** Draws the screens as Windows arranges them. */
+function drawMap(screens) {
+  const map = $("map");
+  const left = Math.min(...screens.map((s) => s.left));
+  const top = Math.min(...screens.map((s) => s.top));
+  const width = Math.max(...screens.map((s) => s.left + s.width)) - left;
+  const height = Math.max(...screens.map((s) => s.top + s.height)) - top;
+  const scale = Math.min(map.clientWidth / width, map.clientHeight / height);
+  const margin = (map.clientWidth - width * scale) / 2;
+  map.replaceChildren(...screens.map((screen) => {
+    const box = document.createElement("div");
+    const number = document.createElement("b");
+    number.textContent = screen.number;
+    box.append(number, screen.on_ipad ? "iPad" : "PC");
+    box.classList.toggle("ipad", screen.on_ipad);
+    box.style.left = `${margin + (screen.left - left) * scale}px`;
+    box.style.top = `${(screen.top - top) * scale}px`;
+    box.style.width = `${screen.width * scale}px`;
+    box.style.height = `${screen.height * scale}px`;
+    return box;
+  }));
+}
+
+let state = null;
+
+window.render = (next) => {
+  state = next;
+  const { status, stats, display } = state;
+  const [title, detail = "", action] = STATUS[status.type](status);
+  // Written only when it changes, or screen readers would repeat it.
+  if ($("title").textContent !== title) $("title").textContent = title;
+  $("detail").textContent = detail;
+  $("action").hidden = !action;
+  $("action").textContent = action?.label ?? "";
+  $("action").onclick = action?.run ?? null;
+  document.body.classList.toggle("on", status.type === "connected");
+
+  $("stats").hidden = !stats;
+  if (stats) {
+    $("fps").textContent = Math.round(stats.fps);
+    $("latency").textContent = `${Math.round(stats.latency_ms)} ms`;
+    $("megabits").textContent = `${Math.round(stats.megabits)} Mbit/s`;
+  }
+
+  $("error").hidden = !state.error;
+  $("error").textContent = state.error ?? "";
+
+  choices("modes", MODES, display.mode, display.plugged, (mode) => ({ do: "mode", mode }));
+  $("modes-note").textContent = !display.driver
+    ? "L'écran virtuel n'est pas installé : l'iPad ne peut montrer qu'une copie du PC. Relance l'installateur de Deskwing."
+    : display.plugged
+      ? "Aussi accessible avec Windows + P."
+      : "Disponible dès que l'iPad est connecté, ici ou avec Windows + P.";
+
+  $("layout").hidden = !display.side;
+  if (display.side) {
+    drawMap(display.screens);
+    choices("sides", SIDES, display.side, true, (side) => ({ do: "place", side }));
+    const main = display.screens[0].on_ipad ? "ipad" : "pc";
+    choices("primary", { pc: "PC", ipad: "iPad" }, main, true, (screen) => ({ do: "primary", ipad: screen === "ipad" }));
+  }
+
+  choices("quality", QUALITIES, state.quality, true, (quality) => ({ do: "quality", quality }));
+  $("startup").checked = state.startup;
+  $("version").textContent = `Deskwing ${state.version}`;
+};
+
+$("startup").onchange = (event) => ask({ do: "startup", enabled: event.target.checked });
+$("settings").onclick = open("display_settings");
+$("guide").onclick = open("guide");
+window.onresize = () => state?.display.side && drawMap(state.display.screens);
+ask({ do: "ready" });
+</script>
+</body>
+</html>

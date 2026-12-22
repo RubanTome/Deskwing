@@ -1,55 +1,68 @@
-//! The application: an icon in the notification area, and no window.
-//!
-//! With `--control`, it shows nothing and is driven by another program instead:
-//! see `deskwing_host::control`.
+//! The application: a window, and an icon in the notification area that keeps
+//! it running once the window is closed.
 
 #![windows_subsystem = "windows"]
 
-use std::sync::{Arc, Mutex};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use anyhow::Context;
-use deskwing_host::control;
-use deskwing_host::monitor::{self, Monitor};
-use deskwing_host::service::{Cause, Selection, Service, Settings, Status};
+use deskwing_host::service::{Service, Settings, Status};
 use deskwing_host::session::Report;
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+use deskwing_host::ui::{self, Display, Request, State, Stats, StatusView};
+use deskwing_host::{config, display, startup};
+use tao::dpi::LogicalSize;
+use tao::event::{Event, StartCause, WindowEvent};
+use tao::event_loop::{
+    ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget,
+};
+use tao::platform::windows::IconExtWindows;
+use tao::window::{Icon as WindowIcon, Window, WindowBuilder};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows::core::{w, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, ERROR_SUCCESS};
-use windows::Win32::System::Registry::{
-    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ,
+use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
+use windows::Win32::System::Threading::{
+    CreateEventW, CreateMutexW, OpenEventW, SetEvent, WaitForSingleObject, EVENT_MODIFY_STATE,
+    INFINITE,
 };
-use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
-use windows::Win32::UI::HiDpi::{
-    SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
-};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetMessageW, MessageBoxW, SetTimer, TranslateMessage, MB_ICONERROR,
-    MB_ICONINFORMATION, MB_SETFOREGROUND, MESSAGEBOX_STYLE, MSG, SW_SHOWNORMAL,
+    AllowSetForegroundWindow, MessageBoxW, ASFW_ANY, MB_ICONERROR, MB_ICONINFORMATION,
+    MB_SETFOREGROUND, MESSAGEBOX_STYLE, SW_SHOWNORMAL,
 };
+use wry::{WebContext, WebView, WebViewBuilder};
 
-/// Passed when Windows starts the application, which then stays silent.
-const BACKGROUND_FLAG: &str = "--background";
-const CONTROL_FLAG: &str = "--control";
-const REFRESH_PERIOD_MS: u32 = 500;
-const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const RUN_VALUE: PCWSTR = w!("Deskwing");
-/// Longest tooltip Windows accepts, in UTF-16 units.
-const MAX_TOOLTIP: usize = 127;
+/// Development builds run next to the installed application.
+const INSTANCE: PCWSTR = if cfg!(debug_assertions) {
+    w!("Local\\Deskwing.Dev")
+} else {
+    w!("Local\\Deskwing")
+};
+/// Signalled when the application is started again, to bring the window back.
+const SHOW_EVENT: PCWSTR = if cfg!(debug_assertions) {
+    w!("Local\\Deskwing.Dev.Show")
+} else {
+    w!("Local\\Deskwing.Show")
+};
+/// In development builds, address of a simulated iPad.
+const CONNECT_VARIABLE: &str = "DESKWING_CONNECT";
+const DISPLAY_PERIOD: Duration = Duration::from_millis(500);
 
-const WELCOME: &str = "Deskwing est lancé.\n\n\
-    Son icône se trouve près de l'horloge, parfois derrière la petite flèche. \
-    Clique dessus pour voir l'état de l'iPad, choisir l'écran ou quitter.";
+enum Action {
+    Show,
+    Status(Status),
+    Display(Display),
+    Request(Request),
+    Failed(String),
+    Menu(MenuEvent),
+}
 
 fn main() {
-    let flag = |name: &str| std::env::args().any(|arg| arg == name);
-    let background = flag(BACKGROUND_FLAG);
-    if flag(CONTROL_FLAG) {
-        std::process::exit(run_controlled());
-    }
+    let background = std::env::args().any(|arg| arg == startup::BACKGROUND_FLAG);
     if let Err(error) = run(background) {
         show_message(
             &format!("Deskwing a rencontré un problème.\n\n{error:#}"),
@@ -58,283 +71,363 @@ fn main() {
     }
 }
 
+fn run(background: bool) -> anyhow::Result<()> {
+    if !claim_instance()? {
+        if !background && !wake_other_instance() {
+            show_message(
+                "Une ancienne version de Deskwing est encore ouverte. \
+                 Quitte-la, puis relance Deskwing.",
+                MB_ICONINFORMATION,
+            );
+        }
+        return Ok(());
+    }
+
+    let event_loop: EventLoop<Action> = EventLoopBuilder::with_user_event().build();
+    let proxy = event_loop.create_proxy();
+    listen_for_other_instances(proxy.clone())?;
+    let service = start_service(proxy.clone());
+    watch_displays(proxy.clone());
+    forward_tray_events(&proxy);
+
+    let mut app = App::new(service, proxy)?;
+    event_loop.run(move |event, target, flow| {
+        *flow = ControlFlow::Wait;
+        let result = match event {
+            Event::NewEvents(StartCause::Init) if !background => app.show_window(target),
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                // The page would use memory for nothing in the background.
+                app.window = None;
+                Ok(())
+            }
+            Event::UserEvent(Action::Show) => app.show_window(target),
+            Event::UserEvent(Action::Menu(event)) if event.id == app.tray.quit.id() => {
+                *flow = ControlFlow::Exit;
+                Ok(())
+            }
+            Event::UserEvent(action) => app.handle(action, target),
+            _ => Ok(()),
+        };
+        if let Err(error) = result {
+            show_message(&format!("{error:#}"), MB_ICONERROR);
+        }
+    });
+}
+
 /// Returns whether this is the only running copy. The mutex behind it is held
 /// until the process exits.
 fn claim_instance() -> windows::core::Result<bool> {
     unsafe {
-        CreateMutexW(None, false, w!("Local\\Deskwing"))?;
+        CreateMutexW(None, false, INSTANCE)?;
         Ok(GetLastError() != ERROR_ALREADY_EXISTS)
     }
 }
 
-fn run_controlled() -> i32 {
-    let ready = claim_instance().and_then(|alone| unsafe {
-        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)?;
-        RoInitialize(RO_INIT_MULTITHREADED)?;
-        Ok(alone)
-    });
-    match ready {
-        Ok(true) => {
-            control::run();
-            0
-        }
-        Ok(false) => {
-            control::report_already_running();
-            1
-        }
-        Err(error) => {
-            control::report_fatal(&error.message());
-            1
-        }
+fn wake_other_instance() -> bool {
+    unsafe {
+        // Otherwise Windows only makes the other window blink in the taskbar.
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        OpenEventW(EVENT_MODIFY_STATE, false, SHOW_EVENT)
+            .and_then(|event| SetEvent(event))
+            .is_ok()
     }
 }
 
-fn run(background: bool) -> anyhow::Result<()> {
-    if !claim_instance()? {
-        if !background {
-            show_message(WELCOME, MB_ICONINFORMATION);
-        }
-        return Ok(());
-    }
-    // Without this, Windows reports scaled coordinates instead of pixels.
-    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)? };
-
-    let service = Arc::new(Service::new(Settings::default()));
-    let status = Arc::new(Mutex::new(Status::Waiting {
-        reason: "démarrage".into(),
-        cause: Cause::Other,
-    }));
-    thread::spawn({
-        let (service, status) = (service.clone(), status.clone());
-        move || {
-            // Failure would surface as a capture error in the status.
-            let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
-            service.run(|new| {
-                if !matches!(new, Status::Session(Report::Stats { .. })) {
-                    *status.lock().unwrap() = new;
-                }
-            })
+fn listen_for_other_instances(proxy: EventLoopProxy<Action>) -> windows::core::Result<()> {
+    let event = unsafe { CreateEventW(None, false, false, SHOW_EVENT)? }.0 as isize;
+    thread::spawn(move || loop {
+        unsafe { WaitForSingleObject(HANDLE(event as *mut _), INFINITE) };
+        if proxy.send_event(Action::Show).is_err() {
+            return;
         }
     });
-
-    let mut tray = Tray::new(service, status)?;
-    if !background {
-        // On its own thread, so that the icon works while the message is open.
-        thread::spawn(|| show_message(WELCOME, MB_ICONINFORMATION));
-    }
-
-    unsafe {
-        SetTimer(None, 0, REFRESH_PERIOD_MS, None);
-        let mut message = MSG::default();
-        while GetMessageW(&mut message, None, 0, 0).0 > 0 {
-            let _ = TranslateMessage(&message);
-            DispatchMessageW(&message);
-            while let Ok(event) = MenuEvent::receiver().try_recv() {
-                if tray.handle(&event) {
-                    return Ok(());
-                }
-            }
-            tray.refresh()?;
-        }
-    }
     Ok(())
 }
 
-struct Tray {
-    service: Arc<Service>,
-    status: Arc<Mutex<Status>>,
-    shown: Option<Status>,
-    monitors: Vec<Monitor>,
+fn start_service(proxy: EventLoopProxy<Action>) -> Arc<Service> {
+    let (fps, bitrate) = config::load().quality.values();
+    let connect = std::env::var(CONNECT_VARIABLE)
+        .ok()
+        .filter(|_| cfg!(debug_assertions))
+        .and_then(|address| address.parse().ok());
+    let service = Arc::new(Service::new(Settings {
+        fps,
+        bitrate,
+        connect,
+        ..Settings::default()
+    }));
+    thread::spawn({
+        let service = service.clone();
+        move || {
+            // Failure would surface as a capture error in the status.
+            let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
+            service.run(|status| {
+                let _ = proxy.send_event(Action::Status(status));
+            })
+        }
+    });
+    service
+}
 
+/// Follows changes made with Win+P or the settings of Windows.
+fn watch_displays(proxy: EventLoopProxy<Action>) {
+    thread::spawn(move || {
+        let mut last = None;
+        loop {
+            // Errors happen while Windows is switching: look again.
+            if let Ok(display) = Display::read() {
+                if last.as_ref() != Some(&display) {
+                    last = Some(display.clone());
+                    if proxy.send_event(Action::Display(display)).is_err() {
+                        return;
+                    }
+                }
+            }
+            thread::sleep(DISPLAY_PERIOD);
+        }
+    });
+}
+
+fn forward_tray_events(proxy: &EventLoopProxy<Action>) {
+    let menu = proxy.clone();
+    MenuEvent::set_event_handler(Some(Arc::new(move |event| {
+        let _ = menu.send_event(Action::Menu(event));
+    })));
+    let icon = proxy.clone();
+    TrayIconEvent::set_event_handler(Some(move |event| {
+        if let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        } = event
+        {
+            let _ = icon.send_event(Action::Show);
+        }
+    }));
+}
+
+struct App {
+    service: Arc<Service>,
+    proxy: EventLoopProxy<Action>,
+    state: State,
+    tray: Tray,
+    window: Option<AppWindow>,
+}
+
+impl App {
+    fn new(service: Arc<Service>, proxy: EventLoopProxy<Action>) -> anyhow::Result<Self> {
+        Ok(Self {
+            service,
+            proxy,
+            state: State {
+                version: env!("CARGO_PKG_VERSION"),
+                status: StatusView::Starting,
+                stats: None,
+                display: Display::default(),
+                quality: config::load().quality,
+                startup: startup::enabled(),
+                error: None,
+            },
+            tray: Tray::new()?,
+            window: None,
+        })
+    }
+
+    fn show_window(&mut self, target: &EventLoopWindowTarget<Action>) -> anyhow::Result<()> {
+        if self.window.is_none() {
+            self.window = Some(AppWindow::open(target, self.proxy.clone())?);
+        }
+        if let Some(AppWindow { window, .. }) = &self.window {
+            window.set_minimized(false);
+            window.set_focus();
+        }
+        Ok(())
+    }
+
+    fn handle(
+        &mut self,
+        action: Action,
+        target: &EventLoopWindowTarget<Action>,
+    ) -> anyhow::Result<()> {
+        match action {
+            Action::Status(Status::Session(Report::Stats {
+                fps,
+                megabits,
+                latency_ms,
+            })) => {
+                self.state.stats = Some(Stats {
+                    fps,
+                    megabits,
+                    latency_ms,
+                })
+            }
+            Action::Status(status) => {
+                if let Some(view) = StatusView::new(&status) {
+                    self.state.status = view;
+                    self.state.stats = None;
+                }
+            }
+            Action::Display(display) => self.state.display = display,
+            Action::Failed(error) => self.state.error = Some(error),
+            Action::Request(request) => {
+                self.state.error = None;
+                self.answer(request);
+            }
+            Action::Menu(event) if event.id == self.tray.open.id() => self.show_window(target)?,
+            Action::Menu(event) if event.id == self.tray.pause.id() => {
+                self.pause(self.tray.pause.is_checked())
+            }
+            Action::Menu(_) | Action::Show => {}
+        }
+        self.tray.update(&self.state.status)?;
+        if let Some(window) = &self.window {
+            window.render(&self.state)?;
+        }
+        Ok(())
+    }
+
+    fn answer(&mut self, request: Request) {
+        match request {
+            Request::Ready => {}
+            Request::Mode { mode } => self.arrange(move || Ok(display::set_mode(mode)?)),
+            Request::Place { side } => self.arrange(move || display::place(side)),
+            Request::Primary { ipad } => self.arrange(move || display::set_primary(ipad)),
+            Request::Quality { quality } => {
+                self.state.quality = quality;
+                config::update(|config| config.quality = quality);
+                let (fps, bitrate) = quality.values();
+                self.service.configure(|settings| {
+                    settings.fps = fps;
+                    settings.bitrate = bitrate;
+                });
+            }
+            Request::Pause { paused } => self.pause(paused),
+            Request::Startup { enabled } => {
+                if let Err(error) = startup::set(enabled) {
+                    self.state.error = Some(format!("Réglage impossible : {error:#}"));
+                }
+                self.state.startup = startup::enabled();
+            }
+            Request::Open { page } => open(page.address()),
+        }
+    }
+
+    fn pause(&self, paused: bool) {
+        self.service.configure(|settings| settings.paused = paused);
+    }
+
+    /// Windows can take seconds to switch, during which the window must live.
+    fn arrange(&self, change: impl FnOnce() -> anyhow::Result<()> + Send + 'static) {
+        let proxy = self.proxy.clone();
+        thread::spawn(move || {
+            if let Err(error) = change() {
+                let _ = proxy.send_event(Action::Failed(format!("{error:#}")));
+            }
+        });
+    }
+}
+
+struct AppWindow {
+    // Before the window, which must outlive it.
+    page: WebView,
+    window: Window,
+    _context: WebContext,
+}
+
+impl AppWindow {
+    fn open(
+        target: &EventLoopWindowTarget<Action>,
+        proxy: EventLoopProxy<Action>,
+    ) -> anyhow::Result<Self> {
+        let window = WindowBuilder::new()
+            .with_title("Deskwing")
+            .with_inner_size(LogicalSize::new(1000, 780))
+            .with_min_inner_size(LogicalSize::new(420, 480))
+            .with_window_icon(WindowIcon::from_resource(1, None).ok())
+            .build(target)?;
+        // By default, next to the program, where writing is not allowed.
+        let data = std::env::var_os("LOCALAPPDATA")
+            .map(|folder| PathBuf::from(folder).join("Deskwing/WebView"));
+        let mut context = WebContext::new(data);
+        let page = WebViewBuilder::new_with_web_context(&mut context)
+            .with_html(ui::PAGE)
+            .with_ipc_handler(move |message| match serde_json::from_str(message.body()) {
+                Ok(request) => drop(proxy.send_event(Action::Request(request))),
+                Err(error) => eprintln!("demande ignorée : {error}"),
+            })
+            .build(&window)
+            .context("fenêtre impossible à afficher : Microsoft Edge WebView2 est nécessaire")?;
+        Ok(Self {
+            page,
+            window,
+            _context: context,
+        })
+    }
+
+    fn render(&self, state: &State) -> anyhow::Result<()> {
+        let state = serde_json::to_string(state)?;
+        // Before the page has loaded, there is nothing to draw on.
+        self.page
+            .evaluate_script(&format!("window.render?.({state})"))?;
+        Ok(())
+    }
+}
+
+struct Tray {
     icon: TrayIcon,
-    status_item: MenuItem,
-    install_item: MenuItem,
-    monitor_menu: Submenu,
-    /// Entries of `monitor_menu` and what each one selects.
-    choices: Vec<(CheckMenuItem, Selection)>,
-    display_item: MenuItem,
-    startup_item: CheckMenuItem,
-    quit_item: MenuItem,
+    status: MenuItem,
+    open: MenuItem,
+    pause: CheckMenuItem,
+    quit: MenuItem,
 }
 
 impl Tray {
-    fn new(service: Arc<Service>, status: Arc<Mutex<Status>>) -> anyhow::Result<Self> {
-        let status_item = MenuItem::new("Démarrage…", false, None);
-        let install_item = MenuItem::new("Installer iTunes (service USB d'Apple)…", false, None);
-        let monitor_menu = Submenu::new("Écran à afficher sur l'iPad", true);
-        let display_item = MenuItem::new("Paramètres d'affichage de Windows…", true, None);
-        let startup_item =
-            CheckMenuItem::new("Démarrer avec Windows", true, startup::enabled(), None);
-        let quit_item = MenuItem::new("Quitter", true, None);
+    fn new() -> anyhow::Result<Self> {
+        let status = MenuItem::new("Démarrage…", false, None);
+        let open = MenuItem::new("Ouvrir Deskwing", true, None);
+        let pause = CheckMenuItem::new("En pause", true, false, None);
+        let quit = MenuItem::new("Quitter", true, None);
         let menu = Menu::with_items(&[
-            &status_item,
-            &install_item,
+            &status,
             &PredefinedMenuItem::separator(),
-            &monitor_menu,
-            &display_item,
-            &startup_item,
+            &open,
+            &pause,
             &PredefinedMenuItem::separator(),
-            &quit_item,
+            &quit,
         ])?;
         let icon = TrayIconBuilder::new()
             .with_icon(Icon::from_resource(1, None)?)
             .with_tooltip("Deskwing")
             .with_menu(Box::new(menu))
-            .with_menu_on_left_click(true)
+            .with_menu_on_left_click(false)
             .build()
             .context("icône de notification impossible à créer")?;
-        let mut tray = Self {
-            service,
-            status,
-            shown: None,
-            monitors: Vec::new(),
+        Ok(Self {
             icon,
-            status_item,
-            install_item,
-            monitor_menu,
-            choices: Vec::new(),
-            display_item,
-            startup_item,
-            quit_item,
-        };
-        tray.refresh()?;
-        Ok(tray)
+            status,
+            open,
+            pause,
+            quit,
+        })
     }
 
-    /// Updates what changed since the last call.
-    fn refresh(&mut self) -> anyhow::Result<()> {
-        let status = self.status.lock().unwrap().clone();
-        if self.shown.as_ref() != Some(&status) {
-            let (text, service_missing) = match &status {
-                Status::Session(Report::Started {
-                    width, height, fps, ..
-                }) => (format!("Connecté en {width}×{height} à {fps} fps"), false),
-                Status::Session(Report::Stats { .. }) | Status::Paused => return Ok(()),
-                Status::ScreenOff => ("L'écran de l'iPad est désactivé dans Windows".into(), false),
-                Status::Waiting {
-                    cause: Cause::ServiceMissing,
-                    ..
-                } => ("En attente : iTunes n'est pas installé".into(), true),
-                Status::Waiting { reason, .. } => (format!("En attente : {reason}"), false),
-            };
-            self.status_item.set_text(&text);
-            self.install_item.set_enabled(service_missing);
-            self.icon
-                .set_tooltip(Some(truncate(&format!("Deskwing\n{text}"), MAX_TOOLTIP)))?;
-            self.shown = Some(status);
+    fn update(&self, status: &StatusView) -> anyhow::Result<()> {
+        let text = status.summary();
+        if self.status.text() != text {
+            self.status.set_text(text);
+            self.icon.set_tooltip(Some(format!("Deskwing\n{text}")))?;
         }
-
-        let monitors = monitor::list()?;
-        let describe = |monitors: &[Monitor]| -> Vec<_> {
-            monitors
-                .iter()
-                .map(|m| (m.name.clone(), m.bounds, m.primary))
-                .collect()
-        };
-        if self.choices.is_empty() || describe(&monitors) != describe(&self.monitors) {
-            self.monitors = monitors;
-            self.rebuild_choices()?;
-        }
-        Ok(())
-    }
-
-    fn rebuild_choices(&mut self) -> anyhow::Result<()> {
-        for (item, _) in self.choices.drain(..) {
-            self.monitor_menu.remove(&item)?;
-        }
-        let mut entries = vec![("Automatique (écran secondaire)".into(), Selection::Auto)];
-        for (index, monitor) in self.monitors.iter().enumerate() {
-            let label = format!(
-                "Écran {} : {}×{}{}",
-                index + 1,
-                monitor.bounds.width,
-                monitor.bounds.height,
-                if monitor.primary { ", principal" } else { "" }
-            );
-            entries.push((label, Selection::Name(monitor.name.clone())));
-        }
-        let current = self.service.settings().selection;
-        for (label, selection) in entries {
-            let item = CheckMenuItem::new(label, true, selection == current, None);
-            self.monitor_menu.append(&item)?;
-            self.choices.push((item, selection));
-        }
-        Ok(())
-    }
-
-    /// Returns whether the application must quit.
-    fn handle(&mut self, event: &MenuEvent) -> bool {
-        if event.id == self.quit_item.id() {
-            return true;
-        } else if event.id == self.install_item.id() {
-            open(w!("https://www.apple.com/itunes/download/win64"));
-        } else if event.id == self.display_item.id() {
-            open(w!("ms-settings:display"));
-        } else if event.id == self.startup_item.id() {
-            if let Err(error) = startup::set(self.startup_item.is_checked()) {
-                show_message(
-                    &format!("Réglage impossible à enregistrer : {error:#}"),
-                    MB_ICONERROR,
-                );
-            }
-            self.startup_item.set_checked(startup::enabled());
-        } else if let Some((_, selection)) =
-            self.choices.iter().find(|(item, _)| event.id == item.id())
-        {
-            self.service
-                .configure(|settings| settings.selection = selection.clone());
-            for (item, other) in &self.choices {
-                item.set_checked(other == selection);
-            }
-        }
-        false
-    }
-}
-
-/// Entry in the list of programs Windows starts for this user.
-mod startup {
-    use super::*;
-
-    pub fn enabled() -> bool {
-        unsafe {
-            RegGetValueW(
-                HKEY_CURRENT_USER,
-                RUN_KEY,
-                RUN_VALUE,
-                RRF_RT_REG_SZ,
-                None,
-                None,
-                None,
-            ) == ERROR_SUCCESS
-        }
-    }
-
-    pub fn set(enabled: bool) -> anyhow::Result<()> {
-        if !enabled {
-            unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE).ok()? };
-            return Ok(());
-        }
-        let program = std::env::current_exe()?;
-        let command = HSTRING::from(format!("\"{}\" {BACKGROUND_FLAG}", program.display()));
-        // The size includes the final zero, which `HSTRING` provides.
-        let size = (command.len() + 1) * size_of::<u16>();
-        unsafe {
-            RegSetKeyValueW(
-                HKEY_CURRENT_USER,
-                RUN_KEY,
-                RUN_VALUE,
-                REG_SZ.0,
-                Some(command.as_ptr().cast()),
-                size as u32,
-            )
-            .ok()?
-        };
+        self.pause.set_checked(*status == StatusView::Paused);
         Ok(())
     }
 }
 
-fn open(target: PCWSTR) {
-    unsafe { ShellExecuteW(None, w!("open"), target, None, None, SW_SHOWNORMAL) };
+fn open(address: &str) {
+    let address = HSTRING::from(address);
+    unsafe { ShellExecuteW(None, w!("open"), &address, None, None, SW_SHOWNORMAL) };
 }
 
 fn show_message(text: &str, icon: MESSAGEBOX_STYLE) {
@@ -346,15 +439,4 @@ fn show_message(text: &str, icon: MESSAGEBOX_STYLE) {
             icon | MB_SETFOREGROUND,
         )
     };
-}
-
-/// Shortens a text to a number of UTF-16 units.
-fn truncate(text: &str, max: usize) -> String {
-    let mut units = 0;
-    text.chars()
-        .take_while(|c| {
-            units += c.len_utf16();
-            units <= max
-        })
-        .collect()
 }
