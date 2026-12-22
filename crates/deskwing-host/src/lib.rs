@@ -6,4 +6,5 @@ pub mod encoder;
 pub mod gpu;
 pub mod monitor;
 pub mod session;
+pub mod touch;
 pub mod usbmux;

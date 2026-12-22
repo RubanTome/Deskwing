@@ -8,13 +8,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context};
-use deskwing_protocol::{Message, PROTOCOL_VERSION};
+use deskwing_protocol::{Message, TouchPoint, PROTOCOL_VERSION};
 
 use crate::capture::Capture;
 use crate::convert::Converter;
 use crate::encoder::{Encoder, EncoderSettings};
 use crate::gpu::Gpu;
 use crate::monitor::Monitor;
+use crate::touch;
 
 /// Frames sent but not yet acknowledged. Higher values add latency.
 const MAX_IN_FLIGHT: u32 = 3;
@@ -98,7 +99,14 @@ pub fn run(
 
     let reader = stream.try_clone()?;
     let _closer = CloseOnDrop(stream.try_clone()?);
-    thread::spawn(move || read_messages(reader, events));
+    let (touches, touch_inbox) = mpsc::channel();
+    let bounds = monitor.bounds;
+    thread::spawn(move || {
+        if let Err(error) = touch::run(touch_inbox, bounds) {
+            println!("Tactile indisponible : {}", error.message());
+        }
+    });
+    thread::spawn(move || read_messages(reader, events, touches));
 
     let interval = Duration::from_secs(1) / fps;
     let mut next_due = Instant::now();
@@ -182,11 +190,16 @@ pub fn run(
     }
 }
 
-fn read_messages(mut stream: TcpStream, events: Sender<Event>) {
+fn read_messages(mut stream: TcpStream, events: Sender<Event>, touches: Sender<Vec<TouchPoint>>) {
     loop {
         let event = match Message::read_from(&mut stream) {
             Ok(Message::FrameAck { id }) => Event::FrameAcked(id),
             Ok(Message::KeyframeRequest) => Event::KeyframeRequested,
+            Ok(Message::Touch(points)) => {
+                // Without touch support, the video must keep running.
+                let _ = touches.send(points);
+                continue;
+            }
             Ok(_) => continue,
             Err(error) => {
                 let _ = events.send(Event::Disconnected(error));
