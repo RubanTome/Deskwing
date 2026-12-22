@@ -41,7 +41,7 @@ impl Capture {
         on_frame: impl Fn() + Send + 'static,
     ) -> anyhow::Result<Self> {
         let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
-        let item: GraphicsCaptureItem = unsafe { interop.CreateForMonitor(monitor.handle) }
+        let item: GraphicsCaptureItem = unsafe { interop.CreateForMonitor(monitor.handle()) }
             .context("capture de l'écran impossible")?;
         let dxgi: IDXGIDevice = gpu.device.cast()?;
         let device: IDirect3DDevice =

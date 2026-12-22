@@ -6,20 +6,39 @@
 //! ```
 
 use std::fs::File;
-use std::io::Write;
-use std::net::TcpListener;
+use std::io::{self, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use deskwing_protocol::{Message, DEVICE_PORT, PROTOCOL_VERSION};
 
-fn main() -> std::io::Result<()> {
+fn main() -> io::Result<()> {
     let mut args = std::env::args().skip(1);
     let seconds = args.next().and_then(|arg| arg.parse().ok()).unwrap_or(10);
     let mut output = args.next().map(File::create).transpose()?;
 
     let listener = TcpListener::bind(("127.0.0.1", DEVICE_PORT))?;
-    let (mut stream, _) = listener.accept()?;
+    listener.set_nonblocking(true)?;
+    let end = Instant::now() + Duration::from_secs(seconds);
+    while Instant::now() < end {
+        // The PC comes back each time the monitors change.
+        match listener.accept() {
+            Ok((stream, _)) => {
+                if let Err(error) = watch(stream, end, output.as_mut()) {
+                    println!("Session terminée : {error}");
+                }
+            }
+            Err(_) => thread::sleep(Duration::from_millis(20)),
+        }
+    }
+    Ok(())
+}
+
+fn watch(mut stream: TcpStream, end: Instant, mut output: Option<&mut File>) -> io::Result<()> {
+    stream.set_nonblocking(false)?;
     stream.set_nodelay(true)?;
+    stream.set_read_timeout(Some(end.saturating_duration_since(Instant::now())))?;
     Message::Hello {
         version: PROTOCOL_VERSION,
         width: 2360,
@@ -29,10 +48,8 @@ fn main() -> std::io::Result<()> {
     .write_to(&mut stream)?;
     println!("{:?}", Message::read_from(&mut stream)?);
 
-    stream.set_read_timeout(Some(Duration::from_secs(seconds)))?;
-    let started = Instant::now();
     let (mut frames, mut bytes) = (0, 0);
-    while started.elapsed() < Duration::from_secs(seconds) {
+    while Instant::now() < end {
         let Ok(Message::VideoFrame { id, data, .. }) = Message::read_from(&mut stream) else {
             break;
         };

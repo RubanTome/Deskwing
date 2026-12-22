@@ -6,6 +6,7 @@
 //! - `{"type":"monitors","monitors":[{"name","left","top","width","height","primary"}]}`
 //! - `{"type":"waiting","cause":"service_missing|no_device|app_closed|other","reason"}`
 //! - `{"type":"paused"}`
+//! - `{"type":"screen_off"}`
 //! - `{"type":"started","monitor","width","height","fps"}`
 //! - `{"type":"stats","fps","megabits","latency_ms"}`
 //! - `{"type":"fatal","cause":"already_running|other","reason"}`
@@ -132,6 +133,7 @@ fn describe_status(status: Status) -> Value {
             json!({"type": "waiting", "cause": cause, "reason": reason})
         }
         Status::Paused => json!({"type": "paused"}),
+        Status::ScreenOff => json!({"type": "screen_off"}),
         Status::Session(Report::Started {
             monitor,
             width,

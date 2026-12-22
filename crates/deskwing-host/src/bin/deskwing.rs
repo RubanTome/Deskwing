@@ -210,6 +210,7 @@ impl Tray {
                     width, height, fps, ..
                 }) => (format!("Connecté en {width}×{height} à {fps} fps"), false),
                 Status::Session(Report::Stats { .. }) | Status::Paused => return Ok(()),
+                Status::ScreenOff => ("L'écran de l'iPad est désactivé dans Windows".into(), false),
                 Status::Waiting {
                     cause: Cause::ServiceMissing,
                     ..

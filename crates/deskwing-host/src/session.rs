@@ -25,7 +25,7 @@ const REFINE_FRAMES: u32 = 20;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 /// iPadOS suspends the app in the background: it then stops acknowledging.
 const STALL_TIMEOUT: Duration = Duration::from_secs(5);
-const IDLE_WAIT: Duration = Duration::from_secs(1);
+const IDLE_WAIT: Duration = Duration::from_millis(250);
 const STATS_PERIOD: Duration = Duration::from_secs(2);
 /// Largest size every H.264 hardware encoder accepts.
 const MAX_ENCODED_SIDE: u32 = 4096;
@@ -61,19 +61,20 @@ enum Event {
     Disconnected(io::Error),
 }
 
-/// Streams the monitor until the iPad disconnects, `cancel` is set or an error
-/// occurs.
-pub fn run(
-    mut stream: TcpStream,
-    monitor: &Monitor,
-    options: Options,
-    cancel: &AtomicBool,
-    report: impl Fn(Report),
-) -> anyhow::Result<Infallible> {
+/// What the iPad says about itself when the connection opens.
+#[derive(Debug, Clone, Copy)]
+pub struct Client {
+    pub width: u32,
+    pub height: u32,
+    pub max_fps: u32,
+}
+
+/// Waits for the iPad to introduce itself.
+pub fn greet(stream: &mut TcpStream) -> anyhow::Result<Client> {
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(HELLO_TIMEOUT))?;
     stream.set_write_timeout(Some(STALL_TIMEOUT))?;
-    let hello = Message::read_from(&mut stream).context("l'app iPad ne répond pas")?;
+    let hello = Message::read_from(stream).context("l'app iPad ne répond pas")?;
     stream.set_read_timeout(None)?;
     let Message::Hello {
         version,
@@ -87,15 +88,42 @@ pub fn run(
     if version != PROTOCOL_VERSION {
         bail!("l'app iPad et le programme PC n'ont pas la même version : mets les deux à jour");
     }
+    Ok(Client {
+        width: width.into(),
+        height: height.into(),
+        max_fps: max_fps.into(),
+    })
+}
 
+/// Whether the iPad closed a connection that carries nothing yet.
+pub fn is_closed(stream: &TcpStream) -> bool {
+    let _ = stream.set_nonblocking(true);
+    let closed = match stream.peek(&mut [0]) {
+        Ok(read) => read == 0,
+        Err(error) => error.kind() != io::ErrorKind::WouldBlock,
+    };
+    let _ = stream.set_nonblocking(false);
+    closed
+}
+
+/// Streams the monitor until the iPad disconnects, `cancel` is set or an error
+/// occurs. The iPad must have been greeted first.
+pub fn run(
+    mut stream: TcpStream,
+    client: Client,
+    monitor: &Monitor,
+    options: Options,
+    cancel: &AtomicBool,
+    report: impl Fn(Report),
+) -> anyhow::Result<Infallible> {
     let (events, inbox) = mpsc::channel();
     let gpu = Gpu::new()?;
     let on_change = events.clone();
     let capture = Capture::start(&gpu, monitor, move || {
         let _ = on_change.send(Event::ScreenChanged);
     })?;
-    let size = fit(capture.size(), (width.into(), height.into()));
-    let fps = options.fps.min(max_fps.into()).max(1);
+    let size = fit(capture.size(), (client.width, client.height));
+    let fps = options.fps.min(client.max_fps).max(1);
     let mut converter = Converter::new(&gpu, capture.texture(), capture.size(), size, fps)?;
     let mut encoder = Encoder::new(
         &gpu,
