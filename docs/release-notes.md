@@ -1,12 +1,10 @@
-Ton iPad est maintenant un vrai écran pour Windows.
+Deskwing se met maintenant à jour tout seul, ou presque : un clic suffit.
 
 ## Nouveautés
 
-- **Windows + P** : écran du PC uniquement, dupliquer, étendre ou deuxième écran uniquement.
-- **Disposition** : place l'iPad à gauche, à droite, au-dessus ou en dessous, et choisis l'écran principal, depuis Deskwing ou les paramètres de Windows.
-- **Une vraie app Windows**, avec sa fenêtre et son icône. Elle ne dépend plus de Claude.
-- **Un seul installateur** pour l'app et l'écran virtuel.
-- **Un logo** pour l'app iPad.
+- **Mises à jour** : Deskwing cherche les nouvelles versions au démarrage puis toutes les 6 heures. Clique sur **Mettre à jour** dans sa fenêtre, accepte la demande de Windows, et il redémarre à jour.
+
+Cette version-ci est la dernière à installer à la main sur le PC. L'app iPad n'a pas changé depuis la 0.2.0 et se met toujours à jour avec Sideloadly.
 
 ## Télécharger
 
