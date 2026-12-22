@@ -3,6 +3,7 @@
 use std::convert::Infallible;
 use std::io;
 use std::net::{Shutdown, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -43,11 +44,14 @@ enum Event {
     Disconnected(io::Error),
 }
 
-/// Streams the monitor until the iPad disconnects or an error occurs.
+/// Streams the monitor until the iPad disconnects, `cancel` is set or an error
+/// occurs. `on_start` receives a description of the stream.
 pub fn run(
     mut stream: TcpStream,
     monitor: &Monitor,
     options: Options,
+    cancel: &AtomicBool,
+    on_start: impl FnOnce(String),
 ) -> anyhow::Result<Infallible> {
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(HELLO_TIMEOUT))?;
@@ -92,10 +96,12 @@ pub fn run(
         fps: fps as u8,
     }
     .write_to(&mut stream)?;
-    println!(
-        "Diffusion de {} en {}×{} à {fps} fps",
-        monitor.name, size.0, size.1
-    );
+    on_start(format!(
+        "{} en {}×{} à {fps} fps",
+        monitor.name.trim_start_matches(r"\\.\"),
+        size.0,
+        size.1
+    ));
 
     let reader = stream.try_clone()?;
     let _closer = CloseOnDrop(stream.try_clone()?);
@@ -117,6 +123,9 @@ pub fn run(
     let mut last_ack = Instant::now();
     let mut stats = Stats::new(options.stats);
     loop {
+        if cancel.swap(false, Ordering::Relaxed) {
+            bail!("changement d'écran");
+        }
         let wanted = remaining > 0;
         let ready = sent.wrapping_sub(acked) < MAX_IN_FLIGHT;
         let wait = if wanted && ready {
