@@ -1,0 +1,52 @@
+# Xcode project description, turned into Deskwing.xcodeproj by XcodeGen.
+name: Deskwing
+options:
+  bundleIdPrefix: com.rubantome
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  SWIFT_VERSION: "5.0"
+  MARKETING_VERSION: "0.1.0"
+  CURRENT_PROJECT_VERSION: "1"
+targets:
+  Deskwing:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.rubantome.deskwing
+      TARGETED_DEVICE_FAMILY: "2"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Deskwing
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+  DeskwingTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Deskwing
+    settings:
+      GENERATE_INFOPLIST_FILE: true
+schemes:
+  Deskwing:
+    build:
+      targets:
+        Deskwing: all
+        DeskwingTests: [test]
+    test:
+      targets: [DeskwingTests]
