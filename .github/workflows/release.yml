@@ -1,0 +1,39 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 publishes the version.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  pc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked --bin deskwing
+      - name: Publish the release with the PC app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory Deskwing | Out-Null
+          Copy-Item target/release/deskwing.exe Deskwing/Deskwing.exe
+          Compress-Archive Deskwing Deskwing-PC.zip
+          gh release create $env:TAG Deskwing-PC.zip --verify-tag --title "Deskwing $env:TAG" --notes-file docs/release-notes.md
+
+  # Separate, because macOS machines can take hours to become available.
+  ipad:
+    needs: pc
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen
+      - run: ./ios/package.sh
+      - run: gh release upload "$TAG" ios/Deskwing.ipa --clobber

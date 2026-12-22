@@ -16,7 +16,7 @@ Utiliser un iPad comme deuxième écran tactile d'un PC Windows, avec un simple 
 - **Pas de réseau.** Tout passe par le câble, grâce au service USB d'Apple pour Windows.
 - **Écran étendu.** Un pilote d'écran virtuel fait croire à Windows qu'un deuxième moniteur est branché. Les réglages d'affichage de Windows permettent alors de l'étendre, de le dupliquer et de le placer où on veut.
 
-**[Guide d'installation](docs/installation.md)**
+**[Télécharger la dernière version](https://github.com/RubanTome/Deskwing/releases/latest)** · **[Guide d'installation](docs/installation.md)**
 
 Le format des échanges est décrit dans [docs/protocol.md](docs/protocol.md).
 
@@ -37,6 +37,10 @@ cargo test
 ```
 
 Les tests de l'encodeur demandent une puce graphique : `cargo test -- --include-ignored`. L'exemple `fake_ipad` remplace l'iPad pendant le développement.
+
+### Publier une version
+
+Mettre à jour `docs/release-notes.md` et la version dans `Cargo.toml`, puis pousser une étiquette sur `main` : `git tag v0.1.0`, `git push origin v0.1.0`. GitHub Actions compile et publie les deux apps.
 
 ### Conventions
 
