@@ -23,6 +23,7 @@ Le format des échanges est décrit dans [docs/protocol.md](docs/protocol.md).
 | Dossier | Contenu |
 | --- | --- |
 | `crates/deskwing-protocol` | Messages échangés entre le PC et l'iPad |
+| `crates/deskwing-host` | Programme Windows `deskwing` |
 
 ## Développement
 
