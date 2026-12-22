@@ -1,5 +1,7 @@
 /target
 *.h264
+!ios/Tests/*.h264
 *.ipa
 ios/*.xcodeproj
 ios/build/
+ios/Info.plist
