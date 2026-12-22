@@ -4,7 +4,9 @@
 
 ## 1. L'app PC
 
-Télécharge `Deskwing-Setup.exe` depuis la [dernière version](https://github.com/RubanTome/Deskwing/releases/latest) et lance-le. Il installe l'app et l'écran virtuel, puis ajoute Deskwing au menu Démarrer. Pour une mise à jour, lance simplement le nouvel installateur.
+Télécharge `Deskwing-Setup.exe` depuis la [dernière version](https://github.com/RubanTome/Deskwing/releases/latest) et lance-le. Il installe l'app et l'écran virtuel, puis ajoute Deskwing au menu Démarrer.
+
+Deskwing cherche ensuite les nouvelles versions tout seul : quand il en trouve une, clique sur **Mettre à jour** dans sa fenêtre et accepte la demande de Windows. L'app iPad se met à jour à part, avec Sideloadly.
 
 Le programme n'est pas signé par un certificat payant. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires** puis **Exécuter quand même**.
 

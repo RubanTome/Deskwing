@@ -34,6 +34,8 @@ button:hover:enabled{filter:brightness(1.07)}button:disabled{opacity:.45;cursor:
 #map div{position:absolute;display:grid;place-content:center;text-align:center;border-radius:8px;border:2px solid var(--bg);background:var(--soft);font-weight:600;line-height:1.15}
 #map .ipad{background:var(--hot);color:#1a1005}#map b{font-size:24px}
 .note{color:var(--dim)}
+#update{background:var(--blue);color:#fff;padding:14px 16px;border-radius:10px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+#update button{background:var(--hot);color:#1a1005}
 #error{background:light-dark(#fff1e6,#4a2411);padding:10px 14px;border-radius:10px}
 label{display:flex;gap:10px;align-items:center;min-height:32px;cursor:pointer}
 input{width:18px;height:18px;accent-color:var(--blue)}
@@ -58,6 +60,7 @@ input{width:18px;height:18px;accent-color:var(--blue)}
 </main>
 <div id="panel">
 <p id="error" role="alert" hidden></p>
+<div id="update" hidden><p id="update-text" role="status"></p><button id="install">Mettre à jour</button></div>
 <section>
 <h2>Affichage</h2>
 <div id="modes"></div>
@@ -173,6 +176,16 @@ window.render = (next) => {
   $("error").hidden = !state.error;
   $("error").textContent = state.error ?? "";
 
+  $("update").hidden = !state.update;
+  if (state.update) {
+    const { version, installing } = state.update;
+    const text = installing
+      ? "Mise à jour en cours. Accepte la demande de Windows, puis Deskwing redémarrera."
+      : `La version ${version} est disponible.`;
+    if ($("update-text").textContent !== text) $("update-text").textContent = text;
+    $("install").hidden = installing;
+  }
+
   choices("modes", MODES, display.mode, display.plugged, (mode) => ({ do: "mode", mode }));
   $("modes-note").textContent = !display.driver
     ? "L'écran virtuel n'est pas installé : l'iPad ne peut montrer qu'une copie du PC. Relance l'installateur de Deskwing."
@@ -194,6 +207,7 @@ window.render = (next) => {
 };
 
 $("startup").onchange = (event) => ask({ do: "startup", enabled: event.target.checked });
+$("install").onclick = () => ask({ do: "update" });
 $("settings").onclick = open("display_settings");
 $("guide").onclick = open("guide");
 window.onresize = () => state?.display.side && drawMap(state.display.screens);

@@ -62,6 +62,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\Deskwing.exe"; Description: "{cm:LaunchProgram,Deskwing}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; Updates are silent, and bring the application back.
+Filename: "{app}\Deskwing.exe"; Flags: nowait skipifnotsilent runasoriginaluser; Check: Updating
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM Deskwing.exe"; Flags: runhidden; RunOnceId: "StopDeskwing"
@@ -70,6 +72,16 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM Deskwing.exe"; Flags: runhid
 var
   DriverPage: TDownloadWizardPage;
   DriverReady: Boolean;
+
+function Updating: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/UPDATE') = 0 then
+      Result := True;
+end;
 
 function DriverInstalled: Boolean;
 var
