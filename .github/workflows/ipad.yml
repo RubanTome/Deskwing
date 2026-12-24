@@ -31,7 +31,20 @@ jobs:
         run: |
           device=$(xcrun simctl list devices available | grep -o 'iPad.*([0-9A-F-]\{36\})' | head -1 | grep -o '[0-9A-F-]\{36\}')
           xcodebuild test -project Deskwing.xcodeproj -scheme Deskwing \
-            -destination "id=$device" CODE_SIGNING_ALLOWED=NO
+            -destination "id=$device" -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+          echo "device=$device" >> "$GITHUB_ENV"
+      # Nobody working on Windows can see the app otherwise.
+      - name: Take a picture of the app
+        run: |
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/Deskwing.app
+          xcrun simctl launch "$device" com.rubantome.deskwing
+          sleep 8
+          xcrun simctl io "$device" screenshot waiting.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Deskwing-iPad-pictures
+          path: ios/*.png
 
   package:
     runs-on: macos-26
