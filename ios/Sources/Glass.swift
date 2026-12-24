@@ -5,6 +5,26 @@ extension UIColor {
     static let deskwingOrange = UIColor(red: 0.98, green: 0.57, blue: 0.24, alpha: 1)
 }
 
+extension UIButton.Configuration {
+    static func glassy(prominent: Bool) -> UIButton.Configuration {
+        var configuration: UIButton.Configuration
+        if #available(iOS 26.0, *) {
+            configuration = prominent ? .prominentGlass() : .glass()
+        } else {
+            configuration = prominent ? .filled() : .gray()
+        }
+        configuration.cornerStyle = .capsule
+        configuration.buttonSize = .large
+        if prominent {
+            configuration.baseBackgroundColor = .deskwingOrange
+            configuration.baseForegroundColor = UIColor(red: 0.16, green: 0.07, blue: 0.01, alpha: 1)
+        } else {
+            configuration.baseForegroundColor = .white
+        }
+        return configuration
+    }
+}
+
 /// A rounded piece of Liquid Glass, or of blurred glass before iPadOS 26.
 final class GlassView: UIVisualEffectView {
     init(radius: CGFloat) {
