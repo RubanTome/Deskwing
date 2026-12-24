@@ -93,7 +93,7 @@ final class WaitingView: UIView {
         switch status {
         case .waiting:
             titleLabel.text = "En attente du PC"
-            detailLabel.text = "Branche l'iPad en USB et lance Deskwing sur le PC."
+            detailLabel.text = "Branche l'iPad en USB\net lance Deskwing sur le PC."
         case let .failed(reason):
             titleLabel.text = "Deskwing ne peut pas démarrer"
             detailLabel.text = reason
