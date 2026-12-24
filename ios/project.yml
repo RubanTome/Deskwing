@@ -23,6 +23,8 @@ targets:
         CFBundleDisplayName: Deskwing
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Apps that can install an update, see Update.swift.
+        LSApplicationQueriesSchemes: [sidestore, altstore]
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UIStatusBarHidden: true

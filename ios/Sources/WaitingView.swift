@@ -2,13 +2,21 @@ import UIKit
 
 /// What the iPad shows until the PC sends its picture.
 final class WaitingView: UIView {
+    enum Check {
+        case unknown, running, upToDate, failed
+    }
+
     enum Status {
         case waiting
         case failed(String)
     }
 
+    var onCheck: (() -> Void)?
+
     private let titleLabel = UILabel()
     private let detailLabel = UILabel()
+    private let versionLabel = UILabel()
+    private let checkButton = UIButton(type: .system)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -47,12 +55,18 @@ final class WaitingView: UIView {
         card.contentView.addSubview(stack)
         addSubview(card)
 
-        let versionLabel = UILabel()
-        versionLabel.text = "Deskwing \(AppVersion.current)"
         versionLabel.font = .preferredFont(forTextStyle: .footnote)
-        versionLabel.textColor = UIColor.white.withAlphaComponent(0.8)
-        versionLabel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(versionLabel)
+        versionLabel.textColor = .white
+        var check = UIButton.Configuration.glassy(prominent: false)
+        check.title = "Rechercher les mises à jour"
+        check.buttonSize = .medium
+        checkButton.configuration = check
+        checkButton.addAction(UIAction { [weak self] _ in self?.onCheck?() }, for: .touchUpInside)
+        let footer = UIStackView(arrangedSubviews: [versionLabel, checkButton])
+        footer.alignment = .center
+        footer.spacing = 16
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(footer)
 
         NSLayoutConstraint.activate([
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -62,11 +76,12 @@ final class WaitingView: UIView {
             stack.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor, constant: -44),
             stack.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 48),
             stack.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -48),
-            versionLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
-            versionLabel.bottomAnchor.constraint(
+            footer.centerXAnchor.constraint(equalTo: centerXAnchor),
+            footer.bottomAnchor.constraint(
                 equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -16),
         ])
         show(.waiting)
+        show(.unknown)
     }
 
     @available(*, unavailable)
@@ -83,5 +98,16 @@ final class WaitingView: UIView {
             titleLabel.text = "Deskwing ne peut pas démarrer"
             detailLabel.text = reason
         }
+    }
+
+    func show(_ check: Check) {
+        let version = "Deskwing \(AppVersion.current.text)"
+        switch check {
+        case .unknown: versionLabel.text = version
+        case .running: versionLabel.text = "\(version) : recherche en cours…"
+        case .upToDate: versionLabel.text = "\(version) est à jour."
+        case .failed: versionLabel.text = "\(version) : recherche impossible sans internet."
+        }
+        checkButton.isEnabled = check != .running
     }
 }

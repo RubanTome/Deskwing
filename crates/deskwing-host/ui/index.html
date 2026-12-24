@@ -31,6 +31,7 @@ html{scrollbar-width:thin;scrollbar-color:rgb(255 255 255/.45) transparent}
 @media(prefers-reduced-transparency:reduce){.glass{background:light-dark(#eef4ff,#0f1d4a);backdrop-filter:none!important}}
 
 #stage{position:sticky;top:0;height:100vh;color:#fff;padding:32px 20px 32px 36px;display:grid;align-content:center;gap:16px;justify-items:start}
+#detail{max-width:36ch}
 #stage>svg{width:100%;max-height:44vh;display:block;margin-bottom:10px;filter:drop-shadow(0 22px 30px rgb(4 12 44/.35))}
 #cable{stroke-dasharray:10 9;opacity:.5}
 .on #cable{opacity:1;animation:flow .7s linear infinite}
@@ -72,7 +73,8 @@ label{display:flex;gap:12px;align-items:center;justify-content:space-between;min
 input{appearance:none;flex:none;margin:0;width:52px;height:30px;border-radius:99px;background:light-dark(rgb(11 26 61/.22),rgb(180 200 255/.25));cursor:pointer;transition:background .25s}
 input::before{content:"";display:block;width:30px;height:24px;margin:3px;border-radius:99px;background:#fff;box-shadow:0 2px 6px rgb(4 12 44/.3);transition:transform .35s var(--spring)}
 input:checked{background:light-dark(var(--blue),#4f83ff)}input:checked::before{transform:translateX(16px)}
-#version{color:var(--dim);font-size:13px}
+#about{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;color:var(--dim);font-size:13px}
+#check{background:none;color:inherit;min-height:28px;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:760px){body{grid-template-columns:minmax(0,1fr)}#stage{position:static;height:auto;padding:26px 22px 10px}#stage>svg{max-height:28vh}#panel{padding:14px}#controls{padding:18px}.line{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)}}
 @media(prefers-reduced-motion:reduce){*,::before{animation:none!important;transition:none!important}}
 </style>
@@ -117,6 +119,7 @@ input:checked{background:light-dark(var(--blue),#4f83ff)}input:checked::before{t
 <div id="panel">
 <p id="error" class="glass" role="alert" hidden></p>
 <div id="update" class="glass card" hidden><p id="update-text" role="status"></p><button id="install" class="primary">Mettre à jour</button></div>
+<div id="ipad-update" class="glass card" hidden><p id="ipad-update-text" role="status"></p><button id="install-ipad" class="primary"></button></div>
 <div id="controls" class="glass">
 <section>
 <h2 id="modes-label">Affichage</h2>
@@ -138,7 +141,7 @@ input:checked{background:light-dark(var(--blue),#4f83ff)}input:checked::before{t
 <section>
 <label>Démarrer avec Windows<input type="checkbox" role="switch" id="startup"></label>
 <div class="row"><button id="settings">Paramètres d'affichage</button><button id="guide">Guide d'installation</button></div>
-<p id="version"></p>
+<div id="about"><p id="version" role="status"></p><button id="check">Rechercher les mises à jour</button></div>
 </section>
 </div>
 </div>
@@ -277,6 +280,20 @@ function drawMap(screens) {
   }));
 }
 
+/** Text and button of the update of the iPad app. */
+function ipadUpdate({ version, sideloadly, step }) {
+  const available = `La version ${version} de l'app iPad est disponible.`;
+  if (!sideloadly) return [`${available} Il faut Sideloadly pour l'installer.`, "Obtenir Sideloadly", open("sideloadly")];
+  const run = () => ask({ do: "update_ipad" });
+  return {
+    available: [available, "Mettre à jour l'iPad", run],
+    downloading: ["Téléchargement de l'app iPad…"],
+    opened: ["Dans Sideloadly, clique sur Start en laissant l'iPad branché. Rouvre ensuite Deskwing sur l'iPad.", "Rouvrir Sideloadly", run],
+  }[step];
+}
+
+const CHECKS = { idle: "", checking: " : recherche en cours…", up_to_date: " est à jour.", failed: " : recherche impossible, vérifie ta connexion." };
+
 let state = null;
 
 window.render = (next) => {
@@ -311,6 +328,15 @@ window.render = (next) => {
     $("install").hidden = installing;
   }
 
+  $("ipad-update").hidden = !state.ipad_update;
+  if (state.ipad_update) {
+    const [text, label, run] = ipadUpdate(state.ipad_update);
+    if ($("ipad-update-text").textContent !== text) $("ipad-update-text").textContent = text;
+    $("install-ipad").hidden = !label;
+    $("install-ipad").textContent = label ?? "";
+    $("install-ipad").onclick = run ?? null;
+  }
+
   choices("modes", MODES, display.mode, display.plugged, (mode) => ({ do: "mode", mode }), ICONS);
   $("modes-note").textContent = !display.driver
     ? "L'écran virtuel n'est pas installé : l'iPad ne peut montrer qu'une copie du PC. Relance l'installateur de Deskwing."
@@ -328,11 +354,14 @@ window.render = (next) => {
 
   choices("quality", QUALITIES, state.quality, true, (quality) => ({ do: "quality", quality }));
   $("startup").checked = state.startup;
-  $("version").textContent = `Deskwing ${state.version}`;
+  const version = `Deskwing ${state.version}${CHECKS[state.check]}`;
+  if ($("version").textContent !== version) $("version").textContent = version;
+  $("check").disabled = state.check === "checking";
 };
 
 $("startup").onchange = (event) => ask({ do: "startup", enabled: event.target.checked });
 $("install").onclick = () => ask({ do: "update" });
+$("check").onclick = () => ask({ do: "check_updates" });
 $("settings").onclick = open("display_settings");
 $("guide").onclick = open("guide");
 window.onresize = () => {

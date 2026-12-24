@@ -17,6 +17,10 @@ final class ProtocolTests: XCTestCase {
             [0, 0, 0, 5, 0x11, 0, 0, 1, 2])
         XCTAssertEqual(
             [UInt8](OutgoingMessage.keyframeRequest.encoded()), [0, 0, 0, 1, 0x12])
+        XCTAssertEqual(
+            [UInt8](OutgoingMessage.appInfo(version: "0.3.0").encoded()),
+            [0, 0, 0, 6, 0x13, 0x30, 0x2E, 0x33, 0x2E, 0x30])
+        XCTAssertEqual([UInt8](OutgoingMessage.updateRequest.encoded()), [0, 0, 0, 1, 0x14])
     }
 
     func testIncomingMessages() throws {

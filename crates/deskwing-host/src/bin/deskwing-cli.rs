@@ -129,6 +129,10 @@ fn start(args: StartArgs) -> ! {
                 println!("{fps:.1} fps, {megabits:.1} Mbit/s, {latency_ms:.1} ms");
             }
         }
+        Status::Session(Report::AppVersion(version)) => println!("App iPad {version}"),
+        Status::Session(Report::UpdateRequested) => {
+            println!("Mise à jour de l'app iPad demandée : ouvre Deskwing sur le PC")
+        }
     })
 }
 

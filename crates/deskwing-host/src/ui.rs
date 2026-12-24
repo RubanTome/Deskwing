@@ -20,6 +20,8 @@ pub struct State {
     pub quality: Quality,
     pub startup: bool,
     pub update: Option<UpdateView>,
+    pub ipad_update: Option<IpadUpdateView>,
+    pub check: Check,
     /// Result of the last request, when it failed.
     pub error: Option<String>,
 }
@@ -49,6 +51,34 @@ pub struct Stats {
 pub struct UpdateView {
     pub version: String,
     pub installing: bool,
+}
+
+/// A newer version of the iPad app, which Sideloadly installs from this PC.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct IpadUpdateView {
+    pub version: String,
+    /// Whether Sideloadly is there.
+    pub sideloadly: bool,
+    pub step: Step,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    Available,
+    Downloading,
+    /// Sideloadly is open, and waits for the person.
+    Opened,
+}
+
+/// The last search for updates the person asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Check {
+    Idle,
+    Checking,
+    UpToDate,
+    Failed,
 }
 
 /// How Windows arranges the monitors.
@@ -105,7 +135,7 @@ fn number(mut screens: Vec<Screen>) -> Vec<ScreenView> {
 }
 
 impl StatusView {
-    /// Returns `None` for statistics, which do not change the status.
+    /// Returns `None` for reports that do not change the status.
     pub fn new(status: &Status) -> Option<Self> {
         Some(match status {
             Status::Waiting { cause, reason } => match cause {
@@ -122,7 +152,9 @@ impl StatusView {
                 width: *width,
                 height: *height,
             },
-            Status::Session(Report::Stats { .. }) => return None,
+            Status::Session(
+                Report::Stats { .. } | Report::AppVersion(_) | Report::UpdateRequested,
+            ) => return None,
         })
     }
 
@@ -169,6 +201,8 @@ pub enum Request {
         page: Page,
     },
     Update,
+    UpdateIpad,
+    CheckUpdates,
 }
 
 /// The only places the page may open.
@@ -178,7 +212,7 @@ pub enum Page {
     DisplaySettings,
     Itunes,
     Guide,
-    Releases,
+    Sideloadly,
 }
 
 impl Page {
@@ -187,7 +221,7 @@ impl Page {
             Self::DisplaySettings => "ms-settings:display",
             Self::Itunes => "https://www.apple.com/itunes/download/win64",
             Self::Guide => "https://github.com/RubanTome/Deskwing/blob/main/docs/installation.md",
-            Self::Releases => "https://github.com/RubanTome/Deskwing/releases/latest",
+            Self::Sideloadly => "https://sideloadly.io",
         }
     }
 }

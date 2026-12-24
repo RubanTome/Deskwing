@@ -6,6 +6,9 @@
 use std::io::{self, Read, Write};
 
 pub const PROTOCOL_VERSION: u16 = 1;
+/// Announced by the PC in `StreamConfig`. From version 2, it understands
+/// `AppInfo` and `UpdateRequest`, which older programs would refuse.
+pub const STREAM_VERSION: u16 = 2;
 /// TCP port the iPad app listens on, reached through the USB tunnel.
 pub const DEVICE_PORT: u16 = 7891;
 /// Upper bound on a message body, to reject corrupted lengths early.
@@ -17,6 +20,8 @@ const TYPE_VIDEO_FRAME: u8 = 0x03;
 const TYPE_TOUCH: u8 = 0x10;
 const TYPE_FRAME_ACK: u8 = 0x11;
 const TYPE_KEYFRAME_REQUEST: u8 = 0x12;
+const TYPE_APP_INFO: u8 = 0x13;
+const TYPE_UPDATE_REQUEST: u8 = 0x14;
 
 const CODEC_H264: u8 = 1;
 const FLAG_KEYFRAME: u8 = 1;
@@ -67,6 +72,10 @@ pub enum Message {
     FrameAck { id: u32 },
     /// iPad to PC, sent when the decoder needs to restart.
     KeyframeRequest,
+    /// iPad to PC, version of the app in UTF-8, such as `0.3.0`.
+    AppInfo { version: String },
+    /// iPad to PC, sent when the person asks there to update the iPad app.
+    UpdateRequest,
 }
 
 fn invalid(reason: impl Into<String>) -> io::Error {
@@ -131,6 +140,11 @@ impl Message {
                 out.extend(id.to_be_bytes());
             }
             Message::KeyframeRequest => out.push(TYPE_KEYFRAME_REQUEST),
+            Message::AppInfo { version } => {
+                out.push(TYPE_APP_INFO);
+                out.extend(version.as_bytes());
+            }
+            Message::UpdateRequest => out.push(TYPE_UPDATE_REQUEST),
         }
         let body_len = (out.len() - 4) as u32;
         out[..4].copy_from_slice(&body_len.to_be_bytes());
@@ -186,6 +200,11 @@ impl Message {
             }
             TYPE_FRAME_ACK => Message::FrameAck { id: fields.u32()? },
             TYPE_KEYFRAME_REQUEST => Message::KeyframeRequest,
+            TYPE_APP_INFO => Message::AppInfo {
+                version: String::from_utf8(std::mem::take(&mut fields.0).to_vec())
+                    .map_err(|_| invalid("version is not UTF-8"))?,
+            },
+            TYPE_UPDATE_REQUEST => Message::UpdateRequest,
             other => return Err(invalid(format!("unknown message type {other:#04x}"))),
         };
         if !fields.0.is_empty() {
@@ -284,6 +303,13 @@ mod tests {
                 &[0, 0, 0, 5, 0x11, 0, 0, 1, 2],
             ),
             (Message::KeyframeRequest, &[0, 0, 0, 1, 0x12]),
+            (
+                Message::AppInfo {
+                    version: "0.3.0".into(),
+                },
+                &[0, 0, 0, 6, 0x13, b'0', b'.', b'3', b'.', b'0'],
+            ),
+            (Message::UpdateRequest, &[0, 0, 0, 1, 0x14]),
         ]
     }
 
@@ -298,9 +324,11 @@ mod tests {
     #[test]
     fn rejects_every_truncated_body() {
         for (message, bytes) in vectors() {
-            // Video data has no fixed size, so only its header can be truncated.
+            // Video data and text have no fixed size: only what comes before
+            // them can be truncated.
             let fixed = match message {
                 Message::VideoFrame { .. } => 6,
+                Message::AppInfo { .. } => 1,
                 _ => bytes.len() - 4,
             };
             for len in 0..fixed {

@@ -11,8 +11,10 @@ use std::time::Duration;
 use anyhow::Context;
 use deskwing_host::service::{Service, Settings, Status};
 use deskwing_host::session::Report;
-use deskwing_host::ui::{self, Display, Request, State, Stats, StatusView, UpdateView};
-use deskwing_host::update::{self, Update};
+use deskwing_host::ui::{
+    self, Check, Display, IpadUpdateView, Request, State, Stats, StatusView, Step, UpdateView,
+};
+use deskwing_host::update::{self, Latest, Update};
 use deskwing_host::{config, display, startup};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
@@ -61,8 +63,9 @@ enum Action {
     Status(Status),
     Display(Display),
     Request(Request),
-    Update(Update),
+    Checked(Result<Latest, String>),
     UpdateFailed(String),
+    IpadUpdateOpened(Result<(), String>),
     Failed(String),
     Menu(MenuEvent),
 }
@@ -198,15 +201,15 @@ fn watch_displays(proxy: EventLoopProxy<Action>) {
     });
 }
 
-/// Stops at the first new version: starting again finds later ones.
 fn watch_updates(proxy: EventLoopProxy<Action>) {
     thread::spawn(move || loop {
         match update::check() {
-            Ok(Some(update)) => {
-                let _ = proxy.send_event(Action::Update(update));
-                return;
+            Ok(latest) => {
+                if proxy.send_event(Action::Checked(Ok(latest))).is_err() {
+                    return;
+                }
+                thread::sleep(UPDATE_PERIOD);
             }
-            Ok(None) => thread::sleep(UPDATE_PERIOD),
             Err(error) => {
                 eprintln!("Mises à jour impossibles à chercher : {error:#}");
                 thread::sleep(UPDATE_RETRY);
@@ -238,6 +241,11 @@ struct App {
     proxy: EventLoopProxy<Action>,
     state: State,
     update: Option<Update>,
+    latest_ipad: Option<Update>,
+    /// Version of the app on the iPad, once it has been connected.
+    ipad_version: Option<String>,
+    /// The iPad asked for its update before it was known here.
+    ipad_waits: bool,
     tray: Tray,
     window: Option<AppWindow>,
 }
@@ -255,9 +263,14 @@ impl App {
                 quality: config::load().quality,
                 startup: startup::enabled(),
                 update: None,
+                ipad_update: None,
+                check: Check::Idle,
                 error: None,
             },
             update: None,
+            latest_ipad: None,
+            ipad_version: None,
+            ipad_waits: false,
             tray: Tray::new()?,
             window: None,
         })
@@ -266,6 +279,8 @@ impl App {
     fn show_window(&mut self, target: &EventLoopWindowTarget<Action>) -> anyhow::Result<()> {
         if self.window.is_none() {
             self.window = Some(AppWindow::open(target, self.proxy.clone())?);
+            // Sideloadly may have been installed since.
+            self.compare_ipad();
         }
         if let Some(AppWindow { window, .. }) = &self.window {
             window.set_minimized(false);
@@ -289,7 +304,25 @@ impl App {
                     fps,
                     megabits,
                     latency_ms,
-                })
+                });
+                if self.ipad_version.is_none() {
+                    // Before 0.3.0, the app did not tell its version.
+                    self.ipad_version = Some("0".into());
+                    self.compare_ipad();
+                }
+            }
+            Action::Status(Status::Session(Report::AppVersion(version))) => {
+                self.ipad_version = Some(version);
+                self.compare_ipad();
+            }
+            Action::Status(Status::Session(Report::UpdateRequested)) => {
+                self.show_window(target)?;
+                if self.state.ipad_update.is_some() {
+                    self.update_ipad();
+                } else {
+                    self.ipad_waits = true;
+                    self.check_updates();
+                }
             }
             Action::Status(status) => {
                 if let Some(view) = StatusView::new(&status) {
@@ -298,13 +331,22 @@ impl App {
                 }
             }
             Action::Display(display) => self.state.display = display,
-            Action::Update(update) => {
-                self.tray.offer_update(&update.version)?;
-                self.state.update = Some(UpdateView {
-                    version: update.version.clone(),
-                    installing: false,
-                });
-                self.update = Some(update);
+            Action::Checked(Ok(latest)) => self.compare(latest)?,
+            Action::Checked(Err(error)) => {
+                eprintln!("Mises à jour impossibles à chercher : {error}");
+                self.state.check = Check::Failed;
+                self.ipad_waits = false;
+            }
+            Action::IpadUpdateOpened(result) => {
+                if let Some(view) = &mut self.state.ipad_update {
+                    view.step = match result {
+                        Ok(()) => Step::Opened,
+                        Err(_) => Step::Available,
+                    };
+                }
+                if let Err(error) = result {
+                    self.state.error = Some(error);
+                }
             }
             Action::UpdateFailed(error) => {
                 if let Some(view) = &mut self.state.update {
@@ -359,7 +401,79 @@ impl App {
             }
             Request::Open { page } => open(page.address()),
             Request::Update => self.install_update(),
+            Request::UpdateIpad => self.update_ipad(),
+            Request::CheckUpdates => self.check_updates(),
         }
+    }
+
+    fn check_updates(&mut self) {
+        if self.state.check == Check::Checking {
+            return;
+        }
+        self.state.check = Check::Checking;
+        let proxy = self.proxy.clone();
+        thread::spawn(move || {
+            let result = update::check().map_err(|error| format!("{error:#}"));
+            let _ = proxy.send_event(Action::Checked(result));
+        });
+    }
+
+    fn compare(&mut self, latest: Latest) -> anyhow::Result<()> {
+        self.state.check = match latest.pc {
+            Some(_) => Check::Idle,
+            None => Check::UpToDate,
+        };
+        // Nothing may change under an installation that has started.
+        let installing = self.state.update.as_ref().is_some_and(|u| u.installing);
+        if let (Some(update), false) = (latest.pc, installing) {
+            self.tray
+                .offer_update(&update.version, self.update.is_none())?;
+            self.state.update = Some(UpdateView {
+                version: update.version.clone(),
+                installing: false,
+            });
+            self.update = Some(update);
+        }
+        self.latest_ipad = latest.ipad;
+        self.compare_ipad();
+        if std::mem::take(&mut self.ipad_waits) {
+            self.update_ipad();
+        }
+        Ok(())
+    }
+
+    /// Offers the iPad app when the one on the iPad is older.
+    fn compare_ipad(&mut self) {
+        let step = self.state.ipad_update.take().map(|view| view.step);
+        let (Some(current), Some(latest)) = (&self.ipad_version, &self.latest_ipad) else {
+            return;
+        };
+        if update::is_newer(&latest.version, current) {
+            self.state.ipad_update = Some(IpadUpdateView {
+                version: latest.version.clone(),
+                sideloadly: update::sideloadly().is_some(),
+                step: step.unwrap_or(Step::Available),
+            });
+        }
+    }
+
+    fn update_ipad(&mut self) {
+        let (Some(update), Some(view)) = (self.latest_ipad.clone(), &mut self.state.ipad_update)
+        else {
+            return;
+        };
+        view.sideloadly = update::sideloadly().is_some();
+        if !view.sideloadly || view.step == Step::Downloading {
+            return;
+        }
+        view.step = Step::Downloading;
+        let proxy = self.proxy.clone();
+        thread::spawn(move || {
+            let result = update
+                .open_in_sideloadly()
+                .map_err(|error| format!("L'app iPad n'a pas pu être préparée : {error:#}"));
+            let _ = proxy.send_event(Action::IpadUpdateOpened(result));
+        });
     }
 
     fn install_update(&mut self) {
@@ -483,11 +597,13 @@ impl Tray {
         })
     }
 
-    /// Adds the update to the menu, under the status.
-    fn offer_update(&self, version: &str) -> anyhow::Result<()> {
+    /// Shows the update in the menu, under the status.
+    fn offer_update(&self, version: &str, first: bool) -> anyhow::Result<()> {
         self.update
             .set_text(format!("Installer la version {version}"));
-        self.menu.insert(&self.update, 1)?;
+        if first {
+            self.menu.insert(&self.update, 1)?;
+        }
         Ok(())
     }
 
