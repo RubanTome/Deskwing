@@ -41,6 +41,10 @@ jobs:
           xcrun simctl launch "$device" com.rubantome.deskwing
           sleep 8
           xcrun simctl io "$device" screenshot waiting.png
+          # Any release is newer than this version.
+          xcrun simctl launch --terminate-running-process "$device" com.rubantome.deskwing -DeskwingVersion 0.0.1
+          sleep 12
+          xcrun simctl io "$device" screenshot update.png
       - uses: actions/upload-artifact@v7
         with:
           name: Deskwing-iPad-pictures
