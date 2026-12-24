@@ -185,7 +185,8 @@ function choices(id, labels, current, enabled, request, icons = {}) {
   placeDrop(box);
 }
 
-function placeDrop(box) {
+/** It slides to another choice, but follows the window without delay. */
+function placeDrop(box, slide = true) {
   const button = box.querySelector("[aria-pressed=true]");
   let drop = box.querySelector(".drop");
   if (!button) return drop?.remove();
@@ -194,6 +195,7 @@ function placeDrop(box) {
     drop.className = "drop";
     box.prepend(drop);
   }
+  drop.style.transition = slide ? "" : "none";
   drop.style.left = `${button.offsetLeft}px`;
   drop.style.top = `${button.offsetTop}px`;
   drop.style.width = `${button.offsetWidth}px`;
@@ -241,6 +243,8 @@ function bend(glass) {
 
 const resized = new ResizeObserver((entries) => entries.forEach(({ target }) => bend(target)));
 document.querySelectorAll(".glass").forEach((glass) => resized.observe(glass));
+const moved = new ResizeObserver((entries) => entries.forEach(({ target }) => placeDrop(target, false)));
+document.querySelectorAll(".seg").forEach((box) => moved.observe(box));
 
 const open = (page) => () => ask({ do: "open", page });
 const extend = { label: "Étendre l'écran", run: () => ask({ do: "mode", mode: "extend" }) };
@@ -366,7 +370,6 @@ $("settings").onclick = open("display_settings");
 $("guide").onclick = open("guide");
 window.onresize = () => {
   if (state?.display.side) drawMap(state.display.screens);
-  document.querySelectorAll(".seg").forEach(placeDrop);
 };
 ask({ do: "ready" });
 </script>
