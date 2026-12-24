@@ -8,10 +8,13 @@ extension UIColor {
 extension UIButton.Configuration {
     static func glassy(prominent: Bool) -> UIButton.Configuration {
         var configuration: UIButton.Configuration
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), hasSystemGlass {
             configuration = prominent ? .prominentGlass() : .glass()
         } else {
-            configuration = prominent ? .filled() : .gray()
+            configuration = .filled()
+            configuration.baseBackgroundColor = UIColor(white: 1, alpha: 0.18)
+            configuration.background.strokeColor = UIColor(white: 1, alpha: 0.5)
+            configuration.background.strokeWidth = 1
         }
         configuration.cornerStyle = .capsule
         configuration.buttonSize = .large
@@ -25,26 +28,86 @@ extension UIButton.Configuration {
     }
 }
 
-/// A rounded piece of Liquid Glass, or of blurred glass before iPadOS 26.
+/// Whether the glass of iPadOS 26 is used. Older iPads get a drawn one.
+private var hasSystemGlass: Bool {
+    #if DEBUG
+        // Launch argument, to see what older iPads show: -DeskwingDrawnGlass YES
+        if UserDefaults.standard.bool(forKey: "DeskwingDrawnGlass") { return false }
+    #endif
+    if #available(iOS 26.0, *) { return true }
+    return false
+}
+
+/// A rounded piece of Liquid Glass.
 final class GlassView: UIVisualEffectView {
     init(radius: CGFloat) {
         super.init(effect: nil)
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), hasSystemGlass {
             effect = UIGlassEffect(style: .regular)
             cornerConfiguration = .corners(radius: .fixed(Double(radius)))
         } else {
-            effect = UIBlurEffect(style: .systemUltraThinMaterial)
+            effect = UIBlurEffect(style: .systemUltraThinMaterialLight)
             layer.cornerRadius = radius
             layer.cornerCurve = .continuous
-            layer.borderWidth = 1
-            layer.borderColor = UIColor.white.withAlphaComponent(0.35).cgColor
             clipsToBounds = true
+            let drawing = DrawnGlassView(radius: radius)
+            drawing.frame = contentView.bounds
+            drawing.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            contentView.addSubview(drawing)
         }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("not used")
+    }
+}
+
+/// Tint and reflections of the glass before iPadOS 26: light enters by the
+/// top left corner, and leaves by the opposite one.
+private final class DrawnGlassView: UIView {
+    private let radius: CGFloat
+    private let tint = CAGradientLayer()
+    private let rim = CAGradientLayer()
+    private let rimShape = CAShapeLayer()
+
+    init(radius: CGFloat) {
+        self.radius = radius
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        // Dark enough for white text, whatever the PC shows behind.
+        tint.colors = [
+            UIColor(red: 0.2, green: 0.36, blue: 0.86, alpha: 0.62).cgColor,
+            UIColor(red: 0.06, green: 0.15, blue: 0.48, alpha: 0.74).cgColor,
+        ]
+        let white = { UIColor(white: 1, alpha: $0).cgColor }
+        rim.colors = [white(0.95), white(0.12), white(0.12), white(0.7)]
+        rim.locations = [0, 0.35, 0.68, 1]
+        for gradient in [tint, rim] {
+            gradient.startPoint = .zero
+            gradient.endPoint = CGPoint(x: 1, y: 1)
+            layer.addSublayer(gradient)
+        }
+        rimShape.fillColor = nil
+        rimShape.strokeColor = UIColor.white.cgColor
+        // Half of it is outside, and clipped.
+        rimShape.lineWidth = 3
+        rim.mask = rimShape
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("not used")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        tint.frame = bounds
+        rim.frame = bounds
+        rimShape.path = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
+        CATransaction.commit()
     }
 }
 
