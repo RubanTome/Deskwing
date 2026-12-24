@@ -41,7 +41,7 @@ final class UpdateTests: XCTestCase {
     func testInstallLink() throws {
         let update = try XCTUnwrap(
             Update.newer(in: release("v0.4.0", "Deskwing.ipa"), than: AppVersion("0.3.0")!))
-        let link = try XCTUnwrap(update.installLink(with: "sidestore"))
+        let link = try XCTUnwrap(update.link(to: "sidestore"))
         XCTAssertTrue(link.absoluteString.hasPrefix("sidestore://install?url=https:"))
         let query = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems
         XCTAssertEqual(query?.first?.value, update.address.absoluteString)

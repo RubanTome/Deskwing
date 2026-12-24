@@ -52,12 +52,15 @@ struct Update: Equatable {
     /// Link that installs the update without the PC, when an app here can.
     @MainActor
     var installLink: URL? {
-        Self.installers.lazy
-            .compactMap { installLink(with: $0) }
-            .first(where: UIApplication.shared.canOpenURL)
+        for installer in Self.installers {
+            if let link = link(to: installer), UIApplication.shared.canOpenURL(link) {
+                return link
+            }
+        }
+        return nil
     }
 
-    func installLink(with installer: String) -> URL? {
+    func link(to installer: String) -> URL? {
         var link = URLComponents()
         link.scheme = installer
         link.host = "install"
