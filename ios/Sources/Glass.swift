@@ -163,17 +163,20 @@ final class WallpaperView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let (width, height) = (bounds.width, bounds.height)
-        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * width, y: y * height) }
+        // Same drawing as in the PC app, which is 1000 by 780.
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: x / 1000 * width, y: y / 780 * height)
+        }
         let path = UIBezierPath()
-        path.move(to: point(-0.06, 0.9))
+        path.move(to: point(-60, 730))
         path.addCurve(
-            to: point(0.5, 0.62), controlPoint1: point(0.2, 1.06), controlPoint2: point(0.32, 0.76))
+            to: point(500, 560), controlPoint1: point(260, 830), controlPoint2: point(380, 660))
         path.addCurve(
-            to: point(0.68, 0.4), controlPoint1: point(0.64, 0.5), controlPoint2: point(0.78, 0.3))
+            to: point(830, 390), controlPoint1: point(620, 460), controlPoint2: point(690, 300))
         path.addCurve(
-            to: point(0.4, 0.42), controlPoint1: point(0.6, 0.48), controlPoint2: point(0.48, 0.6))
+            to: point(700, 650), controlPoint1: point(970, 480), controlPoint2: point(900, 690))
         path.addCurve(
-            to: point(1.06, 0.12), controlPoint1: point(0.3, 0.16), controlPoint2: point(0.8, 0.34))
+            to: point(1060, 90), controlPoint1: point(500, 610), controlPoint2: point(640, 200))
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)

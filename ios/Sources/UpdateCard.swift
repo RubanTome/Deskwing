@@ -19,7 +19,7 @@ final class UpdateCard: UIView {
         label.adjustsFontForContentSizeCategory = true
 
         var install = UIButton.Configuration.glassy(prominent: true)
-        install.title = "Mettre à jour"
+        install.title = "Mettre Ã  jour"
         installButton.configuration = install
         installButton.addAction(UIAction { [weak self] _ in self?.onInstall?() }, for: .touchUpInside)
 

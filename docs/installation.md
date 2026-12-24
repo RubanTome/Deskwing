@@ -1,68 +1,82 @@
-# Installer Deskwing
+# Installing Deskwing
 
-À faire une seule fois, sauf la signature de l'app iPad (voir l'étape 3).
+You only do this once, except for signing the iPad app (see step 3). The interface is in French, so its labels are quoted in French here.
 
-## 1. L'app PC
+## 1. The PC app
 
-Télécharge `Deskwing-Setup.exe` depuis la [dernière version](https://github.com/RubanTome/Deskwing/releases/latest) et lance-le. Il installe l'app et l'écran virtuel, puis ajoute Deskwing au menu Démarrer.
+Download `Deskwing-Setup.exe` from the [latest release](https://github.com/RubanTome/Deskwing/releases/latest) and run it. It installs the app and the virtual screen, and adds Deskwing to the Start menu.
 
-Deskwing cherche ensuite les nouvelles versions tout seul : quand il en trouve une, clique sur **Mettre à jour** dans sa fenêtre et accepte la demande de Windows. L'app iPad se met à jour à part, avec Sideloadly.
+The program is not signed with a paid certificate. If Windows says it protected your PC, click **More info**, then **Run anyway**.
 
-Le programme n'est pas signé par un certificat payant. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires** puis **Exécuter quand même**.
+Closing the window leaves Deskwing running next to the clock. To stop it, right-click its icon, then **Quitter**.
 
-Fermer la fenêtre laisse Deskwing actif près de l'horloge. Pour l'arrêter, fais un clic droit sur son icône puis **Quitter**.
+You also need **iTunes** and **iCloud**, from the links on [sideloadly.io](https://sideloadly.io) rather than the Microsoft Store: iTunes brings Apple's USB service, and Sideloadly requires these versions. Then plug in the iPad, unlock it and tap **Trust**.
 
-Il faut aussi **iTunes** et **iCloud**, depuis les liens donnés sur [sideloadly.io](https://sideloadly.io) et non depuis le Microsoft Store : iTunes apporte le service USB d'Apple, et Sideloadly exige ces versions. Branche ensuite l'iPad, déverrouille-le et touche **Faire confiance**.
+## 2. The iPad app
 
-## 2. L'app iPad
+1. Download `Deskwing.ipa` from the [latest release](https://github.com/RubanTome/Deskwing/releases/latest).
+2. Open [Sideloadly](https://sideloadly.io), choose the iPad and drop `Deskwing.ipa` in it.
+3. Enter your Apple ID and start the installation. A free account is enough.
+4. On the iPad, turn on **Settings → Privacy & Security → Developer Mode**.
+5. Approve your account in **Settings → General → VPN & Device Management**.
 
-1. Télécharge `Deskwing.ipa` depuis la [dernière version](https://github.com/RubanTome/Deskwing/releases/latest).
-2. Ouvre [Sideloadly](https://sideloadly.io), choisis l'iPad et glisse-y `Deskwing.ipa`.
-3. Saisis ton identifiant Apple et lance l'installation. Un compte gratuit suffit.
-4. Sur l'iPad, active **Réglages → Confidentialité et sécurité → Mode développeur**.
-5. Approuve ton compte dans **Réglages → Général → VPN et gestion de l'appareil**.
+The app is not published anywhere else: it is signed for you, on your iPad.
 
-L'app n'est publiée nulle part : elle est signée pour toi, sur ton iPad.
+## 3. The 7-day limit
 
-## 3. La limite des 7 jours
+With a free Apple account, the app stops opening after 7 days and has to be signed again. Sideloadly can do it by itself when the iPad is plugged in: turn on automatic refresh when you install the app.
 
-Avec un compte Apple gratuit, l'app cesse de s'ouvrir après 7 jours et il faut la signer à nouveau. Sideloadly peut le faire tout seul quand l'iPad est branché : active le renouvellement automatique au moment de l'installation.
+A paid Apple developer account extends this to one year.
 
-Un compte développeur Apple payant porte ce délai à un an.
+## 4. Using it
 
-## 4. Utilisation
+1. Start Deskwing on the PC, if it is not running yet.
+2. Plug in the iPad and open Deskwing on it. The picture appears by itself, as an extended desktop.
 
-1. Lance Deskwing sur le PC, si ce n'est pas déjà fait.
-2. Branche l'iPad et ouvre Deskwing dessus. L'image apparaît toute seule, en écran étendu.
+To change the mode, use **Windows + P** or the Deskwing window:
 
-Pour changer de mode, utilise **Windows + P** ou la fenêtre de Deskwing :
-
-| Mode | L'iPad montre |
+| Mode | The iPad shows |
 | --- | --- |
-| Écran du PC uniquement | rien |
-| Dupliquer | la même chose que le PC |
-| Étendre | la suite du bureau |
-| Deuxième écran uniquement | tout le bureau, le PC s'éteint |
+| Écran du PC uniquement (PC screen only) | nothing |
+| Dupliquer (Duplicate) | the same as the PC |
+| Étendre (Extend) | more of the desktop |
+| Deuxième écran uniquement (Second screen only) | the whole desktop, and the PC screen turns off |
 
-L'iPad figure aussi dans **Paramètres → Système → Affichage** sous le nom « ParsecVDA ». Tu peux y changer sa position, sa résolution et la taille du texte, et Windows retient tes choix.
+The iPad is also in **Settings → System → Display**, under the name "ParsecVDA". You can change its position, resolution and text size there, and Windows remembers your choices.
 
-L'écran numéro 1 de Deskwing est l'écran principal, celui de la barre des tâches. Windows attribue ses propres numéros et ne permet pas de les modifier : seuls ceux de Deskwing suivent ton choix.
+Screen number 1 in Deskwing is the main screen, the one with the taskbar. Windows gives its own numbers and does not let anyone change them: only those of Deskwing follow your choice.
 
-L'écran disparaît de Windows une dizaine de secondes après la fermeture de l'app iPad.
+The screen leaves Windows about ten seconds after the iPad app is closed.
 
-## Désinstaller
+## 5. Updating
 
-Dans **Paramètres → Applications**, retire **Deskwing** et **Parsec Virtual Display Driver**.
+Both apps look for a new version when they start. **Rechercher les mises à jour** looks right away.
 
-## En cas de problème
+**On the PC**, click **Mettre à jour** in the window and accept the Windows prompt. Deskwing restarts up to date.
+
+**On the iPad**, tap **Mettre à jour** on the card. iPadOS does not let an app install itself, so what follows depends on what you have:
+
+- With [SideStore](https://sidestore.io) or [AltStore](https://altstore.io) on the iPad, the update opens there and installs without the PC.
+- Otherwise, Deskwing opens the update in Sideloadly on the PC. Click **Start** there, then open Deskwing again on the iPad.
+
+The Deskwing window on the PC offers the update of the iPad app too, once the iPad has been connected. An iPad app older than 0.3.0 cannot offer it by itself: start from the PC the first time.
+
+Use the same tool and the same Apple ID as for the first installation, or iPadOS may treat the update as another app.
+
+## Uninstalling
+
+In **Settings → Apps**, remove **Deskwing** and **Parsec Virtual Display Driver**.
+
+## Troubleshooting
 
 | Message | Solution |
 | --- | --- |
-| L'écran virtuel n'est pas installé | Relancer `Deskwing-Setup.exe` avec une connexion internet |
-| Une ancienne version de Deskwing est encore ouverte | La quitter avec son icône près de l'horloge |
-| iTunes n'est pas installé | Installer iTunes (étape 1) puis redémarrer le PC |
-| branche l'iPad en USB… | Changer de câble : certains ne font que la charge |
-| l'app Deskwing n'est pas ouverte | L'ouvrir sur l'iPad et la garder au premier plan |
-| Toucher refusé par Windows | Normal sur l'écran de verrouillage et les fenêtres lancées en administrateur |
+| L'écran virtuel n'est pas installé | Run `Deskwing-Setup.exe` again with an internet connection |
+| Une ancienne version de Deskwing est encore ouverte | Quit it from its icon next to the clock |
+| Il manque iTunes | Install iTunes (step 1), then restart the PC |
+| Branche ton iPad | Try another cable: some only charge |
+| Ouvre Deskwing sur l'iPad | Open it on the iPad and keep it in front |
+| Il faut Sideloadly pour l'installer | Install Sideloadly (step 2), then open the Deskwing window again |
+| Touch does nothing | Expected on the lock screen and in windows running as administrator |
 
-Pour aller plus loin, `cargo run --release --bin deskwing-cli -- start --stats` affiche les fps, le débit et la latence.
+To go further, `cargo run --release --bin deskwing-cli -- start --stats` prints the frame rate, bitrate and latency.

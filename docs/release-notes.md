@@ -1,19 +1,24 @@
-Deskwing se met maintenant à jour tout seul, ou presque : un clic suffit.
+A new look, and updates for the iPad app too.
 
-## Nouveautés
+## What's new
 
-- **Mises à jour** : Deskwing cherche les nouvelles versions au démarrage puis toutes les 6 heures. Clique sur **Mettre à jour** dans sa fenêtre, accepte la demande de Windows, et il redémarre à jour.
+- **Liquid glass.** Both apps have been redesigned. On the PC, glass panels bend what is behind them, and each display mode has its own icon. The iPad uses the system Liquid Glass on iPadOS 26, and a drawn one on older versions.
+- **Updates from the iPad.** The iPad app now finds new versions by itself. With SideStore or AltStore it installs them without the PC. Otherwise it opens them on the PC in Sideloadly, where one click remains.
+- **Updates from the PC.** The Deskwing window offers the update of the iPad app as well as its own, and can look for updates right away.
 
-Cette version-ci est la dernière à installer à la main sur le PC. L'app iPad n'a pas changé depuis la 0.2.0 et se met toujours à jour avec Sideloadly.
+## Updating from 0.2.1
 
-## Télécharger
+1. On the PC, open Deskwing and click **Mettre à jour**.
+2. Connect the iPad. Deskwing then offers to update the iPad app through Sideloadly. From this version on, you can also start from the iPad.
 
-- **Deskwing-Setup.exe** : l'app Windows.
-- **Deskwing.ipa** : l'app iPad, à installer avec Sideloadly.
+## Downloads
 
-Les étapes sont dans le [guide d'installation](https://github.com/RubanTome/Deskwing/blob/main/docs/installation.md).
+- **Deskwing-Setup.exe**: the Windows app.
+- **Deskwing.ipa**: the iPad app, to install with Sideloadly. It is built after the Windows app and can appear a little later.
 
-## À savoir
+The steps are in the [installation guide](https://github.com/RubanTome/Deskwing/blob/main/docs/installation.md).
 
-- Si tu utilisais Deskwing dans Claude, quitte-le et désinstalle-le avant de lancer cette version.
-- Le programme n'est pas signé : Windows peut demander une confirmation au premier lancement.
+## Good to know
+
+- The program is not signed: Windows may ask for confirmation the first time.
+- The interface is in French for now.
