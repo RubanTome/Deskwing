@@ -5,84 +5,142 @@
 <title>Deskwing</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1226);--ink:light-dark(#0f172a,#e8eefc);--soft:light-dark(#e4ecff,#1a2a57);--dim:light-dark(#475569,#a9b8dc);--blue:#1d4ed8;--hot:#fb923c}
+:root{color-scheme:light dark;
+--ink:light-dark(#0b1a3d,#eaf0ff);--dim:light-dark(#33456f,#b4c3ea);
+--blue:#1d4ed8;--hot:#fb923c;--on-hot:#2a1303;
+--glass:light-dark(rgb(238 244 255/.72),rgb(10 20 52/.58));
+--well:light-dark(rgb(29 78 216/.1),rgb(160 190 255/.12));
+--rim:light-dark(rgb(255 255 255/.95),rgb(190 212 255/.55));
+--drop:light-dark(#fff,rgb(150 182 255/.3));
+--spring:cubic-bezier(.3,1.35,.5,1)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);user-select:none;cursor:default}
-h1,h2{font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;font-weight:600;margin:0;line-height:1.15}
-h1{font-size:clamp(26px,3.6vw,38px)}h2{font-size:18px}
+body{margin:0;min-height:100vh;background:light-dark(#1a45c4,#0b1640);color:var(--ink);font:15px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);user-select:none;cursor:default}
+h1,h2{font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;font-weight:600;margin:0;line-height:1.12;text-wrap:balance}
+h1{font-size:clamp(28px,3.9vw,42px);letter-spacing:-.02em}h2{font-size:17px}
 p{margin:0}
-#stage{background:var(--blue);color:#fff;padding:32px;display:grid;align-content:center;gap:18px;justify-items:start}
-#stage svg{width:100%;max-height:38vh;display:block}
-#cable{stroke-dasharray:10 9;opacity:.45}
+html{scrollbar-width:thin;scrollbar-color:rgb(255 255 255/.45) transparent}
+
+/* The USB cable, blown up behind everything: it gives the glass something to bend. */
+#wall{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+#night{opacity:0}@media(prefers-color-scheme:dark){#night{opacity:.62}}
+
+.glass{position:relative;border-radius:var(--radius,30px);background:var(--glass);backdrop-filter:blur(14px) saturate(1.7);box-shadow:0 18px 50px rgb(4 12 44/.28),inset 0 1px 1px rgb(255 255 255/.25)}
+/* Light caught by the edge, stronger in the two corners facing it. */
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;background:linear-gradient(135deg,var(--rim),transparent 32%,transparent 66%,var(--rim));mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
+@media(prefers-reduced-transparency:reduce){.glass{background:light-dark(#eef4ff,#0f1d4a);backdrop-filter:none!important}}
+
+#stage{position:sticky;top:0;height:100vh;color:#fff;padding:32px 20px 32px 36px;display:grid;align-content:center;gap:16px;justify-items:start}
+#stage>svg{width:100%;max-height:44vh;display:block;margin-bottom:10px;filter:drop-shadow(0 22px 30px rgb(4 12 44/.35))}
+#cable{stroke-dasharray:10 9;opacity:.5}
 .on #cable{opacity:1;animation:flow .7s linear infinite}
-#remote{opacity:0;transition:opacity .4s}.on #remote{opacity:1}
+#remote{opacity:0;transition:opacity .5s}.on #remote{opacity:1}
 @keyframes flow{to{stroke-dashoffset:-19}}
-@media(prefers-reduced-motion:reduce){.on #cable{animation:none}#remote{transition:none}}
-#stats{display:flex;gap:24px;flex-wrap:wrap}
-#stats b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
-#panel{padding:28px 32px;display:grid;gap:26px;align-content:center}
-section{display:grid;gap:10px}
+#stats{--radius:22px;--glass:rgb(20 50 165/.62);--rim:rgb(255 255 255/.7);display:flex;padding:13px 4px;margin-top:6px}
+#stats span{padding:0 18px;font-size:13px}#stats span+span{border-left:1px solid rgb(255 255 255/.22)}
+#stats b{display:block;font-size:21px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+#panel{padding:22px 22px 22px 12px;display:grid;gap:14px;align-content:center}
+#controls{padding:20px 22px;display:grid;gap:18px}
+section{display:grid;gap:8px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:12px;align-items:center}
 .row{display:flex;gap:8px;flex-wrap:wrap}
-button{font:inherit;font-weight:600;line-height:1.2;min-height:42px;padding:9px 15px;border:0;border-radius:10px;background:var(--soft);color:var(--ink);cursor:pointer}
-button:hover:enabled{filter:brightness(1.07)}button:disabled{opacity:.45;cursor:default}
-#action{background:var(--hot);color:#1a1005;min-height:48px;padding:12px 22px;font-size:17px}
-:focus-visible{outline:3px solid var(--hot);outline-offset:2px}#stage :focus-visible{outline-color:#fff}
-[aria-pressed=true]{background:var(--blue);color:#fff}[aria-pressed=true]:disabled{opacity:.6}
-#modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#map{position:relative;height:130px}
-#map div{position:absolute;display:grid;place-content:center;text-align:center;border-radius:8px;border:2px solid var(--bg);background:var(--soft);font-weight:600;line-height:1.15}
-#map .ipad{background:var(--hot);color:#1a1005}#map b{font-size:24px}
-.note{color:var(--dim)}
-#update{background:var(--blue);color:#fff;padding:14px 16px;border-radius:10px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
-#update button{background:var(--hot);color:#1a1005}
-#error{background:light-dark(#fff1e6,#4a2411);padding:10px 14px;border-radius:10px}
-label{display:flex;gap:10px;align-items:center;min-height:32px;cursor:pointer}
-input{width:18px;height:18px;accent-color:var(--blue)}
+button{font:inherit;font-weight:600;line-height:1.2;min-height:40px;padding:9px 16px;border:0;border-radius:99px;background:var(--well);color:var(--ink);cursor:pointer;transition:transform .25s var(--spring),filter .15s}
+button:hover:enabled{filter:brightness(1.08)}button:active:enabled{transform:scale(.96)}button:disabled{opacity:.5;cursor:default}
+.primary{color:var(--on-hot);background:linear-gradient(#ffb676,var(--hot));box-shadow:inset 0 1px 1px rgb(255 255 255/.75),inset 0 -1px 1px rgb(154 52 18/.35),0 8px 22px rgb(3 10 40/.25)}
+#action{min-height:50px;padding:13px 26px;font-size:17px}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}#stage :focus-visible,.primary:focus-visible{outline-color:light-dark(var(--blue),#fff)}#stage .primary:focus-visible{outline-color:#fff}
+
+/* A drop of glass slides under the selected choice. */
+.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:4px;border-radius:24px;background:var(--well);box-shadow:inset 0 1px 3px rgb(4 12 44/.14)}
+.seg button{position:relative;background:none;padding:9px 6px;border-radius:20px}
+.seg [aria-pressed=true]{color:light-dark(var(--blue),#fff)}
+.drop{position:absolute;border-radius:20px;background:var(--drop);box-shadow:0 3px 12px rgb(4 12 44/.2),inset 0 1px 1px light-dark(#fff,rgb(255 255 255/.55)),inset 0 -1px 1px light-dark(rgb(29 78 216/.16),rgb(255 255 255/.14));transition:left .42s var(--spring),top .42s var(--spring),width .42s var(--spring)}
+#modes{grid-auto-flow:row;grid-template-columns:1fr 1fr}
+#modes button{display:flex;align-items:center;gap:11px;min-height:56px;padding:6px 13px;line-height:1.15;text-align:left}
+#modes svg{flex:none;width:42px;height:30px}
+#modes svg rect{fill:none;stroke:currentColor;stroke-width:2;opacity:.45}#modes svg .lit{fill:currentColor;opacity:1}#modes svg .lit.pad{fill:var(--hot);stroke:var(--hot)}
+
+#map{position:relative;height:96px;margin-bottom:4px}
+#map div{position:absolute;display:grid;place-content:center;text-align:center;border-radius:10px;border:2px solid transparent;background:linear-gradient(light-dark(#dbe7ff,#3558b8),light-dark(#bfd3ff,#27459a)) padding-box;font-weight:600;line-height:1.1;font-size:13px}
+#map .ipad{background:linear-gradient(#ffb676,var(--hot)) padding-box;color:var(--on-hot)}#map b{font-size:22px}
+.note{color:var(--dim);font-size:13.5px}
+.card{--radius:26px;padding:15px 16px 15px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.card p{flex:1 1 200px}
+#error{--glass:light-dark(rgb(255 238 222/.9),rgb(92 40 12/.82));--radius:22px;padding:12px 18px}
+label{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:32px;font-weight:600;cursor:pointer}
+input{appearance:none;flex:none;margin:0;width:52px;height:30px;border-radius:99px;background:light-dark(rgb(11 26 61/.22),rgb(180 200 255/.25));cursor:pointer;transition:background .25s}
+input::before{content:"";display:block;width:30px;height:24px;margin:3px;border-radius:99px;background:#fff;box-shadow:0 2px 6px rgb(4 12 44/.3);transition:transform .35s var(--spring)}
+input:checked{background:light-dark(var(--blue),#4f83ff)}input:checked::before{transform:translateX(16px)}
 #version{color:var(--dim);font-size:13px}
-@media(max-width:760px){body{grid-template-columns:minmax(0,1fr)}#stage,#panel{padding:24px 20px}#stage svg{max-height:28vh}}
+@media(max-width:760px){body{grid-template-columns:minmax(0,1fr)}#stage{position:static;height:auto;padding:26px 22px 10px}#stage>svg{max-height:28vh}#panel{padding:14px}#controls{padding:18px}.line{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)}}
+@media(prefers-reduced-motion:reduce){*,::before{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<svg id="wall" viewBox="0 0 1000 780" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2=".6" y2="1"><stop stop-color="#3b74f0"/><stop offset=".55" stop-color="#1d4ed8"/><stop offset="1" stop-color="#14308f"/></linearGradient>
+<radialGradient id="glow"><stop stop-color="#fb923c" stop-opacity=".95"/><stop offset="1" stop-color="#fb923c" stop-opacity="0"/></radialGradient>
+<linearGradient id="wire" gradientUnits="userSpaceOnUse" x1="150" y1="700" x2="960" y2="120"><stop stop-color="#7fb0ff"/><stop offset=".5" stop-color="#dbe9ff"/><stop offset="1" stop-color="#ffb676"/></linearGradient>
+</defs>
+<rect width="1000" height="780" fill="url(#sky)"/>
+<circle cx="930" cy="90" r="430" fill="url(#glow)"/><circle cx="520" cy="830" r="300" fill="url(#glow)" opacity=".5"/>
+<g fill="none" stroke-linecap="round"><path d="M-60 730C260 830 380 660 500 560S690 300 830 390 900 690 700 650 640 200 1060 90" stroke="#0a1f66" stroke-opacity=".35" stroke-width="50" transform="translate(0 16)"/>
+<path d="M-60 730C260 830 380 660 500 560S690 300 830 390 900 690 700 650 640 200 1060 90" stroke="url(#wire)" stroke-width="42"/>
+<path d="M-60 730C260 830 380 660 500 560S690 300 830 390 900 690 700 650 640 200 1060 90" stroke="#fff" stroke-opacity=".55" stroke-width="7" transform="translate(-4 -11)"/></g>
+<rect id="night" width="1000" height="780" fill="#050d2b"/>
+</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lenses"></defs></svg>
 <main id="stage">
 <svg viewBox="0 0 520 300" role="img" aria-label="Un PC relié par câble USB à un iPad">
-<rect x="10" y="10" width="300" height="192" rx="16" fill="#0b1226"/><rect x="23" y="23" width="274" height="166" rx="6" fill="#bfdbfe"/>
-<rect x="44" y="46" width="140" height="92" rx="8" fill="#fff"/><path d="M44 66v-12a8 8 0 0 1 8-8h124a8 8 0 0 1 8 8v12z" fill="#1e3a8a"/><path d="M60 86h96M60 104h76M60 121h88" stroke="#93b4e8" stroke-width="7" stroke-linecap="round"/>
-<path d="M0 208h320l-14 20H14z" fill="#1e3a8a"/>
+<defs>
+<linearGradient id="case" x2="0" y2="1"><stop stop-color="#24345f"/><stop offset="1" stop-color="#0b1226"/></linearGradient>
+<linearGradient id="desk" x2="1" y2="1"><stop stop-color="#e3eeff"/><stop offset="1" stop-color="#8fb7ff"/></linearGradient>
+<linearGradient id="lit" x2="1" y2="1"><stop stop-color="#ffd2a6"/><stop offset="1" stop-color="#fb923c"/></linearGradient>
+<linearGradient id="sheen" x2="1" y2="1"><stop stop-color="#fff" stop-opacity=".45"/><stop offset=".42" stop-color="#fff" stop-opacity=".08"/><stop offset=".43" stop-color="#fff" stop-opacity="0"/></linearGradient>
+</defs>
+<rect x="10" y="10" width="300" height="194" rx="20" fill="url(#case)"/><rect x="21" y="21" width="278" height="172" rx="10" fill="url(#desk)"/>
+<rect x="44" y="46" width="140" height="92" rx="12" fill="#fff" fill-opacity=".85"/><path d="M60 68h40M60 90h96M60 112h72" stroke="#7fa4ea" stroke-width="7" stroke-linecap="round"/>
+<rect x="21" y="21" width="278" height="172" rx="10" fill="url(#sheen)"/>
+<path d="M0 208h320l-8 13a14 14 0 0 1-12 7H20a14 14 0 0 1-12-7z" fill="#d5e2ff"/><path d="M130 208h60a8 8 0 0 1-8 7h-44a8 8 0 0 1-8-7z" fill="#8fa9de"/>
 <path id="cable" d="M160 230c0 50 40 52 110 52h100c26 0 30-10 30-36" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
-<rect x="292" y="80" width="216" height="162" rx="18" fill="#fff" stroke="#0b1226" stroke-width="8"/><rect x="310" y="98" width="180" height="126" rx="6" fill="#334155"/>
-<g id="remote"><rect x="310" y="98" width="180" height="126" rx="6" fill="#fdba74"/><rect x="332" y="120" width="136" height="82" rx="8" fill="#fff"/><path d="M332 140v-12a8 8 0 0 1 8-8h120a8 8 0 0 1 8 8v12z" fill="#9a3412"/></g>
+<rect x="288" y="76" width="224" height="170" rx="24" fill="url(#case)" stroke="#c9d9ff" stroke-width="3"/><rect x="302" y="90" width="196" height="142" rx="12" fill="#26365f"/>
+<g id="remote"><rect x="302" y="90" width="196" height="142" rx="12" fill="url(#lit)"/><rect x="326" y="114" width="118" height="82" rx="12" fill="#fff" fill-opacity=".88"/><path d="M342 136h34M342 156h84M342 176h60" stroke="#f0a263" stroke-width="7" stroke-linecap="round"/></g>
+<rect x="302" y="90" width="196" height="142" rx="12" fill="url(#sheen)"/>
 </svg>
 <h1 id="title" role="status">Démarrage…</h1>
 <p id="detail"></p>
-<button id="action" hidden></button>
-<div id="stats" hidden><span><b id="fps"></b>images/s</span><span><b id="latency"></b>de délai</span><span><b id="megabits"></b>de débit</span></div>
+<button id="action" class="primary" hidden></button>
+<div id="stats" class="glass" hidden><span><b id="fps"></b>images/s</span><span><b id="latency"></b>de délai</span><span><b id="megabits"></b>de débit</span></div>
 </main>
 <div id="panel">
-<p id="error" role="alert" hidden></p>
-<div id="update" hidden><p id="update-text" role="status"></p><button id="install">Mettre à jour</button></div>
+<p id="error" class="glass" role="alert" hidden></p>
+<div id="update" class="glass card" hidden><p id="update-text" role="status"></p><button id="install" class="primary">Mettre à jour</button></div>
+<div id="controls" class="glass">
 <section>
-<h2>Affichage</h2>
-<div id="modes"></div>
+<h2 id="modes-label">Affichage</h2>
+<div class="seg" id="modes" role="group" aria-labelledby="modes-label"></div>
 <p class="note" id="modes-note"></p>
 </section>
 <section id="layout" hidden>
 <h2>Disposition</h2>
 <div id="map"></div>
-<p id="place-label">Placer l'iPad</p>
-<div class="row" id="sides" role="group" aria-labelledby="place-label"></div>
-<p id="primary-label">Écran 1 (principal)</p>
-<div class="row" id="primary" role="group" aria-labelledby="primary-label"></div>
+<p class="note" id="place-label">Placer l'iPad</p>
+<div class="seg" id="sides" role="group" aria-labelledby="place-label"></div>
+<div class="line"><p class="note" id="primary-label">Écran 1 (principal)</p>
+<div class="seg" id="primary" role="group" aria-labelledby="primary-label"></div></div>
 </section>
 <section>
-<h2>Qualité</h2>
-<div class="row" id="quality"></div>
+<div class="line"><h2 id="quality-label">Qualité</h2>
+<div class="seg" id="quality" role="group" aria-labelledby="quality-label"></div></div>
 </section>
 <section>
-<label><input type="checkbox" id="startup"> Démarrer avec Windows</label>
+<label>Démarrer avec Windows<input type="checkbox" role="switch" id="startup"></label>
 <div class="row"><button id="settings">Paramètres d'affichage</button><button id="guide">Guide d'installation</button></div>
 <p id="version"></p>
 </section>
+</div>
 </div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -97,22 +155,89 @@ const MODES = {
 const SIDES = { left: "À gauche", right: "À droite", above: "Au-dessus", below: "En dessous" };
 const QUALITIES = { light: "Légère", balanced: "Fluide", sharp: "Maximale" };
 
+/** The PC then the iPad, lit when they show something. */
+const ICONS = {
+  pc_only: '<rect class="lit" x="1" y="3" width="24" height="17" rx="3"/><rect class="pad" x="29" y="8" width="12" height="16" rx="3"/>',
+  duplicate: '<rect class="lit" x="1" y="3" width="26" height="18" rx="3"/><rect class="lit pad" x="17" y="11" width="24" height="17" rx="3"/>',
+  extend: '<rect class="lit" x="1" y="3" width="24" height="17" rx="3"/><rect class="lit pad" x="29" y="8" width="12" height="16" rx="3"/>',
+  second_only: '<rect x="1" y="3" width="24" height="17" rx="3"/><rect class="lit pad" x="29" y="8" width="12" height="16" rx="3"/>',
+};
+
 /** Buttons of which one is selected. Kept in place, so focus is not lost. */
-function choices(id, labels, current, enabled, request) {
+function choices(id, labels, current, enabled, request, icons = {}) {
   const box = $(id);
   for (const [value, label] of Object.entries(labels)) {
     let button = box.querySelector(`[data-value="${value}"]`);
     if (!button) {
       button = document.createElement("button");
       button.dataset.value = value;
-      button.textContent = label;
+      if (icons[value]) button.innerHTML = `<svg viewBox="0 0 42 30" aria-hidden="true">${icons[value]}</svg>`;
+      button.append(label);
       button.onclick = () => ask(request(value));
       box.append(button);
     }
     button.setAttribute("aria-pressed", value === current);
     button.disabled = !enabled;
   }
+  placeDrop(box);
 }
+
+function placeDrop(box) {
+  const button = box.querySelector("[aria-pressed=true]");
+  let drop = box.querySelector(".drop");
+  if (!button) return drop?.remove();
+  if (!drop) {
+    drop = document.createElement("div");
+    drop.className = "drop";
+    box.prepend(drop);
+  }
+  drop.style.left = `${button.offsetLeft}px`;
+  drop.style.top = `${button.offsetTop}px`;
+  drop.style.width = `${button.offsetWidth}px`;
+  drop.style.height = `${button.offsetHeight}px`;
+}
+
+/**
+ * Bends what is behind a piece of glass near its edge, as a thick lens would.
+ * The red and green of the map say how far to fetch each pixel, at half size.
+ */
+function bend(glass) {
+  const width = glass.offsetWidth, height = glass.offsetHeight;
+  if (!width || !height) return;
+  const radius = Math.min(parseFloat(getComputedStyle(glass).borderRadius), height / 2);
+  const edge = Math.min(26, height / 2), reach = 70;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(width / 2);
+  canvas.height = Math.ceil(height / 2);
+  const context = canvas.getContext("2d");
+  const map = context.createImageData(canvas.width, canvas.height);
+  for (let y = 0, at = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++, at += 4) {
+      const px = 2 * x + 1 - width / 2, py = 2 * y + 1 - height / 2;
+      // Distance to the rounded edge, and the direction of the nearest point.
+      const dx = Math.abs(px) - width / 2 + radius, dy = Math.abs(py) - height / 2 + radius;
+      const corner = Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
+      const depth = radius - corner - Math.min(Math.max(dx, dy), 0);
+      const nx = corner ? Math.max(dx, 0) / corner : +(dx > dy);
+      const ny = corner ? Math.max(dy, 0) / corner : +(dy >= dx);
+      const slope = Math.min(Math.max(1 - depth / edge, 0), 1);
+      const force = 1 - Math.sqrt(1 - slope * slope);
+      map.data[at] = 128 - 127 * force * nx * Math.sign(px);
+      map.data[at + 1] = 128 - 127 * force * ny * Math.sign(py);
+      map.data[at + 3] = 255;
+    }
+  }
+  context.putImageData(map, 0, 0);
+  const id = `lens-${glass.id}`;
+  document.getElementById(id)?.remove();
+  $("lenses").insertAdjacentHTML("beforeend", `<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}" color-interpolation-filters="sRGB">
+    <feImage href="${canvas.toDataURL()}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none" result="map"/>
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="${reach}" xChannelSelector="R" yChannelSelector="G"/></filter>`);
+  glass.style.backdropFilter = `blur(5px) url(#${id}) saturate(1.6)`;
+}
+
+const resized = new ResizeObserver((entries) => entries.forEach(({ target }) => bend(target)));
+document.querySelectorAll(".glass").forEach((glass) => resized.observe(glass));
 
 const open = (page) => () => ask({ do: "open", page });
 const extend = { label: "Étendre l'écran", run: () => ask({ do: "mode", mode: "extend" }) };
@@ -186,7 +311,7 @@ window.render = (next) => {
     $("install").hidden = installing;
   }
 
-  choices("modes", MODES, display.mode, display.plugged, (mode) => ({ do: "mode", mode }));
+  choices("modes", MODES, display.mode, display.plugged, (mode) => ({ do: "mode", mode }), ICONS);
   $("modes-note").textContent = !display.driver
     ? "L'écran virtuel n'est pas installé : l'iPad ne peut montrer qu'une copie du PC. Relance l'installateur de Deskwing."
     : display.plugged
@@ -210,7 +335,10 @@ $("startup").onchange = (event) => ask({ do: "startup", enabled: event.target.ch
 $("install").onclick = () => ask({ do: "update" });
 $("settings").onclick = open("display_settings");
 $("guide").onclick = open("guide");
-window.onresize = () => state?.display.side && drawMap(state.display.screens);
+window.onresize = () => {
+  if (state?.display.side) drawMap(state.display.screens);
+  document.querySelectorAll(".seg").forEach(placeDrop);
+};
 ask({ do: "ready" });
 </script>
 </body>
