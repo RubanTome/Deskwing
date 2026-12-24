@@ -1,15 +1,9 @@
 import UIKit
 
 final class ScreenViewController: UIViewController {
-    private static let waitingText = """
-        En attente du PC
-
-        Branche l'iPad en USB et lance Deskwing sur le PC.
-        """
-
     private let server = DeviceServer()
     private let screenView = ScreenView()
-    private let statusLabel = UILabel()
+    private let waitingView = WaitingView()
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -23,18 +17,9 @@ final class ScreenViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        statusLabel.text = Self.waitingText
-        statusLabel.textColor = .white
-        statusLabel.font = .preferredFont(forTextStyle: .title2)
-        statusLabel.numberOfLines = 0
-        statusLabel.textAlignment = .center
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(statusLabel)
-        NSLayoutConstraint.activate([
-            statusLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            statusLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            statusLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, multiplier: 0.8),
-        ])
+        waitingView.frame = view.bounds
+        waitingView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(waitingView)
 
         server.delegate = self
         screenView.onTouches = { [weak self] in self?.server.send(.touch($0)) }
@@ -50,11 +35,10 @@ final class ScreenViewController: UIViewController {
         server.stop()
     }
 
-    private func showStatus(_ text: String?) {
-        statusLabel.text = text
-        statusLabel.isHidden = text == nil
+    private func setStreaming(_ streaming: Bool) {
+        waitingView.isHidden = streaming
         // Keep the screen on only while it is used as a monitor.
-        UIApplication.shared.isIdleTimerDisabled = text == nil
+        UIApplication.shared.isIdleTimerDisabled = streaming
     }
 }
 
@@ -73,7 +57,7 @@ extension ScreenViewController: DeviceServerDelegate {
         switch message {
         case let .streamConfig(config):
             screenView.begin(config)
-            showStatus(nil)
+            setStreaming(true)
         case let .videoFrame(frame):
             screenView.show(frame)
             server.send(.frameAck(id: frame.id))
@@ -82,10 +66,12 @@ extension ScreenViewController: DeviceServerDelegate {
 
     func serverDidDisconnect(_ server: DeviceServer) {
         screenView.end()
-        showStatus(Self.waitingText)
+        waitingView.show(.waiting)
+        setStreaming(false)
     }
 
     func server(_ server: DeviceServer, didFailWith error: Error) {
-        showStatus("Deskwing ne peut pas démarrer : \(error.localizedDescription)")
+        waitingView.show(.failed(error.localizedDescription))
+        setStreaming(false)
     }
 }

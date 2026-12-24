@@ -1,0 +1,110 @@
+import UIKit
+
+extension UIColor {
+    static let deskwingBlue = UIColor(red: 0.11, green: 0.31, blue: 0.85, alpha: 1)
+    static let deskwingOrange = UIColor(red: 0.98, green: 0.57, blue: 0.24, alpha: 1)
+}
+
+/// A rounded piece of Liquid Glass, or of blurred glass before iPadOS 26.
+final class GlassView: UIVisualEffectView {
+    init(radius: CGFloat) {
+        super.init(effect: nil)
+        if #available(iOS 26.0, *) {
+            effect = UIGlassEffect(style: .regular)
+            cornerConfiguration = .corners(radius: .fixed(Double(radius)))
+        } else {
+            effect = UIBlurEffect(style: .systemUltraThinMaterial)
+            layer.cornerRadius = radius
+            layer.cornerCurve = .continuous
+            layer.borderWidth = 1
+            layer.borderColor = UIColor.white.withAlphaComponent(0.35).cgColor
+            clipsToBounds = true
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("not used")
+    }
+}
+
+/// The USB cable, larger than life, on the colours of the PC app.
+final class WallpaperView: UIView {
+    private let sky = CAGradientLayer()
+    private let glow = CAGradientLayer()
+    private let shadow = CAShapeLayer()
+    private let cable = CAGradientLayer()
+    private let cableShape = CAShapeLayer()
+    private let shine = CAShapeLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        sky.colors = [
+            UIColor(red: 0.23, green: 0.45, blue: 0.94, alpha: 1).cgColor,
+            UIColor.deskwingBlue.cgColor,
+            UIColor(red: 0.07, green: 0.17, blue: 0.52, alpha: 1).cgColor,
+        ]
+        sky.endPoint = CGPoint(x: 0.6, y: 1)
+
+        glow.type = .radial
+        glow.colors = [
+            UIColor.deskwingOrange.cgColor, UIColor.deskwingOrange.withAlphaComponent(0).cgColor,
+        ]
+        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
+        glow.endPoint = CGPoint(x: 1, y: 1)
+
+        cable.colors = [
+            UIColor(red: 0.5, green: 0.69, blue: 1, alpha: 1).cgColor,
+            UIColor(red: 0.86, green: 0.91, blue: 1, alpha: 1).cgColor,
+            UIColor(red: 1, green: 0.71, blue: 0.46, alpha: 1).cgColor,
+        ]
+        cable.startPoint = CGPoint(x: 0, y: 1)
+        cable.endPoint = CGPoint(x: 1, y: 0)
+        cable.mask = cableShape
+
+        for line in [shadow, cableShape, shine] {
+            line.fillColor = nil
+            line.strokeColor = UIColor.white.cgColor
+            line.lineCap = .round
+        }
+        shadow.strokeColor = UIColor(red: 0.04, green: 0.12, blue: 0.4, alpha: 0.35).cgColor
+        shine.strokeColor = UIColor.white.withAlphaComponent(0.55).cgColor
+        [sky, glow, shadow, cable, shine].forEach(layer.addSublayer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("not used")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let (width, height) = (bounds.width, bounds.height)
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * width, y: y * height) }
+        let path = UIBezierPath()
+        path.move(to: point(-0.06, 0.9))
+        path.addCurve(
+            to: point(0.5, 0.62), controlPoint1: point(0.2, 1.06), controlPoint2: point(0.32, 0.76))
+        path.addCurve(
+            to: point(0.68, 0.4), controlPoint1: point(0.64, 0.5), controlPoint2: point(0.78, 0.3))
+        path.addCurve(
+            to: point(0.4, 0.42), controlPoint1: point(0.6, 0.48), controlPoint2: point(0.48, 0.6))
+        path.addCurve(
+            to: point(1.06, 0.12), controlPoint1: point(0.3, 0.16), controlPoint2: point(0.8, 0.34))
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        sky.frame = bounds
+        cable.frame = bounds
+        glow.frame = CGRect(x: width * 0.55, y: -height * 0.5, width: width * 0.8, height: width * 0.8)
+        let thickness = height * 0.055
+        for line in [shadow, cableShape, shine] {
+            line.path = path.cgPath
+            line.lineWidth = thickness
+        }
+        shadow.setAffineTransform(CGAffineTransform(translationX: 0, y: thickness * 0.4))
+        shine.setAffineTransform(CGAffineTransform(translationX: -thickness * 0.1, y: -thickness * 0.27))
+        shine.lineWidth = thickness * 0.17
+        CATransaction.commit()
+    }
+}
