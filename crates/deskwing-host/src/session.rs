@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context};
-use deskwing_protocol::{Message, TouchPoint, PROTOCOL_VERSION};
+use deskwing_protocol::{Message, TouchPoint, PROTOCOL_VERSION, STREAM_VERSION};
 
 use crate::capture::Capture;
 use crate::convert::Converter;
@@ -52,12 +52,17 @@ pub enum Report {
         /// From the start of encoding to the acknowledgement of the iPad.
         latency_ms: f64,
     },
+    /// Version of the iPad app. Those before 0.3.0 do not tell.
+    AppVersion(String),
+    /// The person asked on the iPad to update its app.
+    UpdateRequested,
 }
 
 enum Event {
     ScreenChanged,
     FrameAcked(u32),
     KeyframeRequested,
+    Told(Report),
     Disconnected(io::Error),
 }
 
@@ -135,7 +140,7 @@ pub fn run(
         },
     )?;
     Message::StreamConfig {
-        version: PROTOCOL_VERSION,
+        version: STREAM_VERSION,
         width: size.0 as u16,
         height: size.1 as u16,
         fps: fps as u8,
@@ -201,6 +206,7 @@ pub fn run(
                         remaining = remaining.max(1);
                     }
                 }
+                Event::Told(news) => report(news),
                 Event::Disconnected(error) => {
                     return Err(error).context("l'iPad s'est déconnecté");
                 }
@@ -251,6 +257,8 @@ fn read_messages(mut stream: TcpStream, events: Sender<Event>, touches: Sender<V
         let event = match Message::read_from(&mut stream) {
             Ok(Message::FrameAck { id }) => Event::FrameAcked(id),
             Ok(Message::KeyframeRequest) => Event::KeyframeRequested,
+            Ok(Message::AppInfo { version }) => Event::Told(Report::AppVersion(version)),
+            Ok(Message::UpdateRequest) => Event::Told(Report::UpdateRequested),
             Ok(Message::Touch(points)) => {
                 // Without touch support, the video must keep running.
                 let _ = touches.send(points);

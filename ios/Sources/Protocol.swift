@@ -3,6 +3,9 @@ import Foundation
 /// Swift side of `docs/protocol.md`. Keep in sync with `deskwing-protocol`.
 enum Wire {
     static let version: UInt16 = 1
+    /// From this version, given in `StreamConfig`, the PC understands
+    /// `appInfo` and `updateRequest`.
+    static let updatesVersion: UInt16 = 2
     static let port: UInt16 = 7891
     static let prefixLength = 4
     static let maxBodyLength = 16 * 1024 * 1024
@@ -26,6 +29,8 @@ enum OutgoingMessage {
     case touch([TouchPoint])
     case frameAck(id: UInt32)
     case keyframeRequest
+    case appInfo(version: String)
+    case updateRequest
 
     /// Serialised message, length prefix included.
     func encoded() -> Data {
@@ -51,6 +56,11 @@ enum OutgoingMessage {
             body.append(bigEndian: id)
         case .keyframeRequest:
             body.append(0x12)
+        case let .appInfo(version):
+            body.append(0x13)
+            body.append(contentsOf: version.utf8)
+        case .updateRequest:
+            body.append(0x14)
         }
         var message = Data()
         message.append(bigEndian: UInt32(body.count))

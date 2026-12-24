@@ -4,6 +4,9 @@
 //! cargo run --example fake_ipad -- 10 capture.h264
 //! cargo run --bin deskwing-cli -- start --stats --connect 127.0.0.1:7891
 //! ```
+//!
+//! `DESKWING_APP_VERSION` is the version it claims. With `DESKWING_ASK_UPDATE`,
+//! it also asks for its update.
 
 use std::fs::File;
 use std::io::{self, Write};
@@ -47,6 +50,12 @@ fn watch(mut stream: TcpStream, end: Instant, mut output: Option<&mut File>) -> 
     }
     .write_to(&mut stream)?;
     println!("{:?}", Message::read_from(&mut stream)?);
+    if let Ok(version) = std::env::var("DESKWING_APP_VERSION") {
+        Message::AppInfo { version }.write_to(&mut stream)?;
+    }
+    if std::env::var_os("DESKWING_ASK_UPDATE").is_some() {
+        Message::UpdateRequest.write_to(&mut stream)?;
+    }
 
     let (mut frames, mut bytes) = (0, 0);
     while Instant::now() < end {

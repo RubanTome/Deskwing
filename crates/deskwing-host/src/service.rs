@@ -118,7 +118,9 @@ impl Service {
         let last = Mutex::new(None);
         let report = |status: Status| {
             let mut last = last.lock().unwrap();
-            if last.as_ref() != Some(&status) {
+            // Asking twice is not a repetition.
+            let asked = status == Status::Session(Report::UpdateRequested);
+            if asked || last.as_ref() != Some(&status) {
                 *last = Some(status.clone());
                 on_status(status);
             }
